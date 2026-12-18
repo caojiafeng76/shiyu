@@ -28,11 +28,15 @@ def freeze(*extra):
         "--onedir",
         "--windowed",
         "--name",
-        "Fanyi",
+        "shiyu",
         "--specpath",
         "build",
         "--add-data",
         str(Path("assets/icon.ico").resolve()) + ":assets",
+        "--add-data",
+        str(Path("assets/NOTICE.txt").resolve()) + ":assets",
+        "--add-data",
+        str(Path("assets/Apache-2.0.txt").resolve()) + ":assets",
         "--collect-data",
         "langdetect",
         "--hidden-import",
@@ -45,19 +49,21 @@ def freeze(*extra):
 
 
 def mac(icon):
-    icon.resize((1024, 1024)).save("build/Fanyi.icns")
+    icon.resize((1024, 1024)).save("build/shiyu.icns")
     freeze(
         "--icon",
-        str(Path("build/Fanyi.icns").resolve()),
+        str(Path("build/shiyu.icns").resolve()),
         "--osx-bundle-identifier",
         "io.github.caojiafeng76.Fanyi",
         "--hidden-import",
         "keyring.backends.macOS",
     )
-    app = DIST / "Fanyi.app"
+    app = DIST / "shiyu.app"
     plist = app / "Contents/Info.plist"
     info = plistlib.loads(plist.read_bytes())
     info.update(
+        CFBundleDisplayName="拾语 Shiyu",
+        CFBundleName="拾语 Shiyu",
         CFBundleShortVersionString=VERSION,
         CFBundleVersion=VERSION,
         LSUIElement=True,
@@ -68,15 +74,15 @@ def mac(icon):
     command("codesign", "--verify", "--deep", "--strict", app)
     root = Path("build/image")
     root.mkdir()
-    command("ditto", app, root / "Fanyi.app")
+    command("ditto", app, root / "拾语 Shiyu.app")
     (root / "Applications").symlink_to("/Applications")
-    dmg = DIST / f"Fanyi-{VERSION}-{platform.machine()}.dmg"
+    dmg = DIST / f"shiyu-{VERSION}-{platform.machine()}.dmg"
     command(
         "hdiutil",
         "create",
         "-ov",
         "-volname",
-        "Fanyi",
+        "拾语 Shiyu",
         "-srcfolder",
         root,
         "-format",
@@ -86,7 +92,7 @@ def mac(icon):
     mount = Path("build/mount").resolve()
     command("hdiutil", "attach", dmg, "-nobrowse", "-readonly", "-mountpoint", mount)
     try:
-        app = mount / "Fanyi.app"
+        app = mount / "拾语 Shiyu.app"
         assert (
             plistlib.loads((app / "Contents/Info.plist").read_bytes())[
                 "CFBundleShortVersionString"
@@ -94,9 +100,9 @@ def mac(icon):
             == VERSION
         )
         command(
-            "lipo", app / "Contents/MacOS/Fanyi", "-verify_arch", platform.machine()
+            "lipo", app / "Contents/MacOS/shiyu", "-verify_arch", platform.machine()
         )
-        command(app / "Contents/MacOS/Fanyi", "--smoke-test")
+        command(app / "Contents/MacOS/shiyu", "--smoke-test")
     finally:
         command("hdiutil", "detach", mount)
 
@@ -118,26 +124,32 @@ def deb(icon):
         "usr/share/pixmaps",
     ]:
         (root / directory).mkdir(parents=True, exist_ok=True)
-    shutil.copytree(DIST / "Fanyi", root / "opt/fanyi-app", symlinks=True)
-    (root / "usr/bin/fanyi-app").symlink_to("/opt/fanyi-app/Fanyi")
-    icon.save(root / "usr/share/pixmaps/fanyi-app.png")
+    shutil.copytree(DIST / "shiyu", root / "opt/shiyu", symlinks=True)
+    # 旧自启项可能记录了解析软链接后的绝对路径。
+    (root / "opt/fanyi-app").mkdir()
+    for path in ("usr/bin/shiyu", "usr/bin/fanyi-app", "opt/fanyi-app/Fanyi"):
+        (root / path).symlink_to("/opt/shiyu/shiyu")
+    icon.resize((256, 256)).save(root / "usr/share/pixmaps/shiyu.png")
     ext = root / "usr/share/gnome-shell/extensions" / UUID
     shutil.copytree("gnome", ext)
     command("glib-compile-schemas", "--strict", ext / "schemas")
-    (root / "DEBIAN/control").write_text(f"""Package: fanyi-app
+    (root / "DEBIAN/control").write_text(f"""Package: shiyu
+Conflicts: fanyi-app
+Replaces: fanyi-app
+Provides: fanyi-app
 Version: {VERSION}
 Architecture: amd64
-Maintainer: Fanyi <caojiafeng76@users.noreply.github.com>
+Maintainer: Shiyu <caojiafeng76@users.noreply.github.com>
 Depends: libgl1, libegl1, libdbus-1-3, libfontconfig1, libxkbcommon-x11-0, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-render-util0, libxcb-xinerama0, libxcb-xkb1, libxcb-randr0, libpulse0, libwayland-client0, libwayland-cursor0, libwayland-egl1
 Recommends: gnome-shell, gnome-keyring
-Description: Fanyi translation and streaming speech with GNOME Shell integration
+Description: Shiyu translation and streaming speech with GNOME Shell integration
 """)
     (root / "usr/share/applications/fanyi-app.desktop").write_text("""[Desktop Entry]
-Name=Fanyi
-Name[zh_CN]=Fanyi 翻译
+Name=拾语 Shiyu
+Name[zh_CN]=拾语 Shiyu
 Type=Application
-Exec=/usr/bin/fanyi-app
-Icon=fanyi-app
+Exec=/usr/bin/shiyu
+Icon=shiyu
 Terminal=false
 Categories=Utility;Education;
 """)
@@ -148,13 +160,13 @@ Categories=Utility;Education;
         "-z4",
         "--build",
         root,
-        DIST / f"fanyi_{VERSION}_amd64.deb",
+        DIST / f"shiyu_{VERSION}_amd64.deb",
     )
 
 
 if __name__ == "__main__":
     Path("build").mkdir(exist_ok=True)
-    icon = Image.open("assets/icon.ico").convert("RGBA")
+    icon = Image.open("assets/shiyu.png").convert("RGBA")
     if sys.platform == "darwin":
         mac(icon)
     elif sys.platform == "linux":

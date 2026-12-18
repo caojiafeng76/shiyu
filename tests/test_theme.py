@@ -13,40 +13,16 @@ from ui.theme import DARK, LIGHT, THEMES, theme_for_mode
 
 def test_theme_instances_are_complete() -> None:
     """LIGHT/DARK 必须包含全部字段，防止漏配颜色。"""
-    fields = {
-        "name",
-        "popup_bg",
-        "popup_border",
-        "popup_source",
-        "popup_result",
-        "popup_status",
-        "popup_error",
-        "popup_footer",
-        "popup_button",
-        "popup_button_hover",
-        "manual_canvas",
-        "manual_surface",
-        "manual_surface_rgba",
-        "manual_ink",
-        "manual_muted",
-        "manual_line",
-        "manual_blue",
-        "manual_blue_hover",
-        "manual_peach",
-        "manual_danger",
-        "settings_bg",
-        "settings_fg",
-        "settings_field_bg",
-        "settings_field_border",
-        "settings_hint",
-    }
     for theme in (LIGHT, DARK):
-        assert fields == set(theme.__dataclass_fields__)
+        for field in theme.__dataclass_fields__:
+            assert getattr(theme, field)
+        assert theme.ink != theme.canvas
+        assert theme.on_accent != theme.accent
 
 
 def test_themes_are_distinct() -> None:
     assert LIGHT is not DARK
-    assert LIGHT.popup_bg != DARK.popup_bg
+    assert LIGHT.canvas != DARK.canvas
 
 
 def test_themes_mapping() -> None:
@@ -60,7 +36,7 @@ def test_theme_for_mode() -> None:
 
 def test_theme_instances_are_frozen() -> None:
     with pytest.raises(Exception):
-        DARK.popup_bg = "#000000"  # type: ignore[misc]
+        DARK.canvas = "#000000"  # type: ignore[misc]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Win32 only")

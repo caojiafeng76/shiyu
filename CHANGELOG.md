@@ -2,6 +2,12 @@
 
 本文件记录项目的所有重要变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.3.0] - 2026-12-18
+
+- 应用与安装包统一使用拾语 Shiyu 品牌，更新 Windows、macOS、Ubuntu 和 GNOME 顶栏图标。
+- 手动翻译、设置和划词浮窗采用随系统变化的玻璃主题，手动翻译支持滚动查看长译文。
+- Windows 覆盖升级沿用原安装目录，Ubuntu 安装 shiyu 自动替换旧包。三端保留配置路径和凭证标识。
+
 ## [1.2.0] - 2026-12-18
 
 - 新增 macOS 菜单栏应用、全局快捷键、中键划词、辅助功能选区、钥匙串和登录项。

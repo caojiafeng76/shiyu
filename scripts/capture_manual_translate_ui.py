@@ -1,77 +1,78 @@
-"""Capture deterministic manual-translation window states for visual QA."""
-
-from __future__ import annotations
+"""在空白配置下记录双主题界面，所有文字和翻译结果均为样例。"""
 
 import argparse
-import sys
 from pathlib import Path
-
-from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication
+import sys
+import tempfile
+from unittest.mock import patch
+from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtWidgets import QApplication, QTabWidget
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
+from ui.theme import THEMES
 from ui.manual_translate import ManualTranslateWindow
+from ui.settings import SettingsWindow
+from ui.popup import TranslationPopup
+from core.config import Config
 
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument(
-        "--states",
-        choices=("all", "default", "focus", "loading", "result", "error"),
-        default="all",
-    )
-    return parser.parse_args()
-
-
-def apply_state(window: ManualTranslateWindow, state: str) -> None:
-    window._input.clear()
-    window._clear()
-    if state == "focus":
-        window._input.setFocus()
-        QTest.keyClicks(window._input, "document search")
-    elif state == "loading":
-        window.show_loading()
-    elif state == "result":
-        window.show_result("这是一个用于视觉验收的翻译结果。", "deepseek-chat")
-    elif state == "error":
-        window.show_error("请输入要翻译的文本")
-
-
-def capture_states(output_dir: Path, states: list[str]) -> None:
-    output_dir.mkdir(parents=True, exist_ok=True)
+def capture(folder, states):
+    folder.mkdir(parents=True, exist_ok=True)
     app = QApplication.instance() or QApplication([])
-    window = ManualTranslateWindow()
-    window.show()
-    window.raise_()
-    window.activateWindow()
-    for state in states:
-        apply_state(window, state)
-        window.show()
-        window.raise_()
-        window.activateWindow()
-        app.processEvents()
-        if not window.grab().save(str(output_dir / f"{state}.png")):
-            raise RuntimeError(f"failed to save {state} screenshot")
-    (output_dir / "action-log.txt").write_text(
-        "PASS native Qt visual capture\n"
-        f"states={','.join(states)}\n"
-        "focus action=focus input and type 'document search'\n"
-        "state action=loading/result/error/default transitions without resize\n",
-        encoding="utf-8",
-    )
-    window.close()
+    manual = ManualTranslateWindow()
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        patch("ui.settings.is_autostart_enabled", return_value=False),
+        patch.object(TranslationPopup, "_start_outside_click_listener"),
+    ):
+        settings = SettingsWindow(Config(Path(tmp) / "blank.json"))
+        popup = TranslationPopup(auto_close_seconds=0)
+        for theme in THEMES.values():
 
+            def save(window, state):
+                app.processEvents()
+                if "all" in states or state in states:
+                    path = folder / f"{theme.name}-{state}.png"
+                    if not window.grab().save(str(path)):
+                        raise RuntimeError(path)
 
-def main() -> int:
-    args = parse_args()
-    states = ["default", "focus", "loading", "result", "error"]
-    if args.states != "all":
-        states = [args.states]
-    capture_states(args.output_dir, states)
-    return 0
+            for w in (manual, settings, popup):
+                w.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+                w.apply_theme(theme)
+            manual.show()
+            manual.activateWindow()
+            manual._clear()
+            manual._translate_button.setFocus()
+            save(manual, "default")
+            source = "The tide is coming in. Let's head back before sunset."
+            result = "涨潮了，我们赶在日落前回去吧。"
+            manual._input.setFocus()
+            manual._input.setPlainText(source)
+            save(manual, "focus")
+            manual.show_loading()
+            save(manual, "loading")
+            manual.show_result(result, "deepseek-chat")
+            save(manual, "result")
+            manual.set_speech_active("result")
+            save(manual, "speaking")
+            manual.set_speech_active(None)
+            manual.show_error("网络连接超时，请稍后重试")
+            save(manual, "error")
+            manual.hide()
+            settings.show()
+            for index, state in enumerate(("settings", "voice")):
+                settings.findChild(QTabWidget).setCurrentIndex(index)
+                save(settings, state)
+            settings.hide()
+            popup.show_loading(source, QPoint(40, 40))
+            popup.show_result(source, result, "deepseek-chat")
+            save(popup, "popup")
+            popup.hide()
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--states", default=["all"], nargs="+")
+    args = parser.parse_args()
+    capture(args.output_dir, args.states)

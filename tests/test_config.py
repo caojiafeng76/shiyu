@@ -10,7 +10,7 @@ import core.config as config_module
 def test_frozen_runtime_directory_uses_executable_parent(
     monkeypatch, tmp_path: Path
 ) -> None:
-    executable = tmp_path / "fanyi.exe"
+    executable = tmp_path / "shiyu.exe"
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(executable))
 

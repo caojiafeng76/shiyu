@@ -217,3 +217,30 @@ def test_shell_stale_requests(tmp_path, monkeypatch):
     assert bridge.text == {"source": "Hello"}
     bridge._handle({"cmd": "close", "id": bridge.active})
     assert not bridge.active
+
+
+@pytest.mark.parametrize(
+    "platform,folder",
+    [("darwin", "Library/Application Support/Fanyi"), ("linux", ".config/fanyi-app")],
+)
+def test_upgrade_preserves_vault_identity(
+    tmp_path, monkeypatch, platform, folder, fake_vault
+):
+    from pathlib import Path
+    import desktop.paths as paths
+    import core.config as module
+
+    for m in (paths, module):
+        monkeypatch.setattr(m, "sys", SimpleNamespace(platform=platform))
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    old = tmp_path / folder / "config.json"
+    old.parent.mkdir(parents=True)
+    old.write_text('{"has_credentials":true,"popup":{"width":440}}')
+    fake_vault["io.github.caojiafeng76.Fanyi", str(old.resolve())] = json.dumps(
+        {"deepseek": "test-a", "doubao": "test-b"}
+    )
+    assert paths.config_dir() == old.parent
+    config = Config(paths.config_dir() / "config.json")
+    assert config.get("popup.width") == 440
+    assert config.api_key == "test-a" and config.speech_options().key == "test-b"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from core.brand import DISPLAY_NAME
 from copy import deepcopy
 
 import sys
@@ -10,7 +11,7 @@ import subprocess
 from desktop.credentials import CredentialError
 from desktop import shortcut
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QHideEvent
+from PyQt6.QtGui import QHideEvent, QPainter, QPen
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -29,6 +30,7 @@ from PyQt6.QtWidgets import (
 from core.autostart import is_autostart_enabled, set_autostart
 from core.config import Config
 from speech.doubao import EN_VOICES, ZH_VOICES, SpeechOptions
+from ui.glass import GlassPanel, controls, paint_canvas
 from ui.theme import DARK, Theme
 
 logger = logging.getLogger(__name__)
@@ -48,58 +50,74 @@ _SPEED_OPTIONS = [
 
 def _build_settings_stylesheet(theme: Theme) -> str:
     """生成设置窗口样式表。"""
-    return f"""
-QWidget {{
-    background-color: {theme.settings_bg};
-    color: {theme.settings_fg};
-    font-size: 13px;
-}}
-QTabWidget::pane {{ border: none; }}
-QTabBar::tab {{
-    color: {theme.settings_hint};
-    background: {theme.settings_bg};
-    padding: 7px 12px;
-    border-bottom: 2px solid {theme.settings_field_border};
-}}
-QTabBar::tab:selected {{
-    color: {theme.manual_blue};
-    border-bottom-color: {theme.manual_blue};
-}}
-QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {{
-    background-color: {theme.settings_field_bg};
-    color: {theme.settings_fg};
-    border: 1px solid {theme.settings_field_border};
-    border-radius: 6px;
-    padding: 4px 8px;
-}}
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
-    border: 1px solid {theme.manual_blue};
-}}
-QComboBox QAbstractItemView {{
-    background-color: {theme.settings_field_bg};
-    color: {theme.settings_fg};
-    selection-background-color: {theme.manual_blue};
-    selection-color: {theme.settings_fg};
-}}
-QPushButton {{
-    background-color: transparent;
-    color: {theme.settings_fg};
-    border: 1px solid {theme.settings_field_border};
-    border-radius: 6px;
-    padding: 4px 14px;
-}}
-QPushButton:hover {{
-    border-color: {theme.manual_blue};
-    color: {theme.manual_blue};
-}}
-QCheckBox {{
-    color: {theme.settings_fg};
-}}
-QLabel#hintLabel {{
-    color: {theme.settings_hint};
-    font-size: 12px;
-}}
-"""
+    t = theme
+    return (
+        controls(t)
+        + f"""
+    QLabel,QCheckBox {{color:{t.ink};font-size:13px;background:transparent;}}
+    QTabWidget::pane {{border: none; background:transparent;}}
+    QTabBar::tab {{
+        color: {t.ink}; background:{t.glass}; padding:8px 18px;
+        border-radius:12px; margin: 0 3px 6px 3px; font-size:13px;
+    }}
+    QTabBar::tab:selected {{color:{t.on_accent};background:{t.accent};font-weight:600;}}
+    QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {{
+        background:{t.field};color:{t.ink};border:1px solid {t.line};
+        border-radius:8px;padding:5px 9px;font-size:13px;
+        selection-background-color:{t.selection}; selection-color:{t.ink};
+    }}
+    QLineEdit:focus,QComboBox:focus,QSpinBox:focus,QDoubleSpinBox:focus {{
+        border:1px solid {t.accent};
+    }}
+    QComboBox::drop-down {{border: none;width: 24px;}}
+    QSpinBox::up-button, QDoubleSpinBox::up-button,
+    QSpinBox::down-button, QDoubleSpinBox::down-button {{border:none;width:20px;}}
+    QComboBox QAbstractItemView {{
+        background:{t.menu};color:{t.ink};
+        selection-background-color:{t.accent};selection-color:{t.on_accent};
+    }}
+    #hintLabel {{color:{t.muted};font-size:12px;}}
+    #message {{color:{t.danger};font-size:12px;}}
+    """
+    )
+
+
+def _chevron(widget, offset, direction):
+    painter = QPainter(widget)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.translate(widget.width() - 13, widget.height() // 2 + offset)
+    painter.setPen(
+        QPen(
+            widget.palette().text().color(),
+            1.5,
+            Qt.PenStyle.SolidLine,
+            Qt.PenCapStyle.RoundCap,
+        )
+    )
+    painter.drawLine(-3, -direction, 0, 2 * direction)
+    painter.drawLine(0, 2 * direction, 3, -direction)
+    painter.end()
+
+
+class Choice(QComboBox):
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        _chevron(self, 0, 1)
+
+
+class SpinArrows:
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        _chevron(self, -5, -1)
+        _chevron(self, 5, 1)
+
+
+class IntegerField(SpinArrows, QSpinBox):
+    pass
+
+
+class DecimalField(SpinArrows, QDoubleSpinBox):
+    pass
 
 
 class SettingsWindow(QWidget):
@@ -114,7 +132,7 @@ class SettingsWindow(QWidget):
         self._config = config
         self._theme = DARK
 
-        self.setWindowTitle("fanyi-app 设置")
+        self.setWindowTitle(f"{DISPLAY_NAME} · 设置")
         self.setMinimumWidth(440)
         self._build_ui()
         self._apply_style()
@@ -122,17 +140,19 @@ class SettingsWindow(QWidget):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 18, 20, 16)
-        layout.setSpacing(14)
+        layout.setContentsMargins(14, 16, 14, 16)
+        layout.setSpacing(7)
 
         tabs = QTabWidget(self)
-        general = QWidget(tabs)
-        voice = QWidget(tabs)
+        general = GlassPanel(tabs, "general")
+        voice = GlassPanel(tabs, "voice")
+        self._panels = (general, voice)
         tabs.addTab(general, "翻译与外观")
         tabs.addTab(voice, "豆包朗读")
         tabs.currentChanged.connect(lambda: self.stop_requested.emit())
         layout.addWidget(tabs)
         form = QFormLayout(general)
+        form.setContentsMargins(19, 19, 19, 20)
         form.setSpacing(10)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
 
@@ -141,16 +161,16 @@ class SettingsWindow(QWidget):
         self._api_key_input.setPlaceholderText("sk-...")
         form.addRow("DeepSeek API Key", self._api_key_input)
 
-        self._model_combo = QComboBox(self)
+        self._model_combo = Choice(self)
         self._model_combo.addItems(_MODELS)
         form.addRow("模型", self._model_combo)
 
-        self._language_combo = QComboBox(self)
+        self._language_combo = Choice(self)
         self._language_combo.addItems(_LANGUAGES)
         self._language_combo.setEditable(True)
         form.addRow("目标语言", self._language_combo)
 
-        self._long_press_combo = QComboBox(self)
+        self._long_press_combo = Choice(self)
         for label, ms in _LONG_PRESS_OPTIONS:
             self._long_press_combo.addItem(label, ms)
         if sys.platform != "linux":
@@ -172,6 +192,7 @@ class SettingsWindow(QWidget):
             form.addRow("", guide)
 
         speech_form = QFormLayout(voice)
+        speech_form.setContentsMargins(19, 19, 19, 20)
         speech_form.setSpacing(12)
         self._speech_key = QLineEdit(voice)
         self._speech_key.setEchoMode(QLineEdit.EchoMode.Password)
@@ -184,7 +205,7 @@ class SettingsWindow(QWidget):
             ("en", "英文", EN_VOICES),
         ):
             row = QHBoxLayout()
-            combo = QComboBox(voice)
+            combo = Choice(voice)
             for name, speaker in voices.items():
                 combo.addItem(name, speaker)
             row.addWidget(combo, 1)
@@ -195,7 +216,7 @@ class SettingsWindow(QWidget):
             self._voice_combos[lang] = combo
             self._previews[lang] = preview
             speech_form.addRow(label + "音色", row)
-        self._speed_combo = QComboBox(voice)
+        self._speed_combo = Choice(voice)
         for label, rate in _SPEED_OPTIONS:
             self._speed_combo.addItem(label, rate)
         speech_form.addRow("朗读速度", self._speed_combo)
@@ -207,24 +228,24 @@ class SettingsWindow(QWidget):
         info.setObjectName("hintLabel")
         speech_form.addRow(info)
 
-        self._width_spin = QSpinBox(self)
+        self._width_spin = IntegerField(self)
         self._width_spin.setRange(240, 900)
         self._width_spin.setSingleStep(20)
         self._width_spin.setSuffix(" px")
         form.addRow("浮窗宽度", self._width_spin)
 
-        self._font_spin = QSpinBox(self)
+        self._font_spin = IntegerField(self)
         self._font_spin.setRange(10, 28)
         self._font_spin.setSuffix(" px")
         form.addRow("字号", self._font_spin)
 
-        self._opacity_spin = QDoubleSpinBox(self)
+        self._opacity_spin = DecimalField(self)
         self._opacity_spin.setRange(0.5, 1.0)
         self._opacity_spin.setSingleStep(0.05)
         self._opacity_spin.setDecimals(2)
         form.addRow("不透明度", self._opacity_spin)
 
-        self._auto_close_spin = QSpinBox(self)
+        self._auto_close_spin = IntegerField(self)
         self._auto_close_spin.setRange(0, 60)
         self._auto_close_spin.setSuffix(" 秒（0 表示不自动关闭）")
         form.addRow("自动关闭", self._auto_close_spin)
@@ -233,7 +254,7 @@ class SettingsWindow(QWidget):
         form.addRow("", self._autostart_check)
 
         self._hint_label = QLabel(self)
-        self._hint_label.setObjectName("hintLabel")
+        self._hint_label.setObjectName("message")
         self._hint_label.setWordWrap(True)
 
         layout.addWidget(self._hint_label)
@@ -245,6 +266,7 @@ class SettingsWindow(QWidget):
         buttons.addWidget(cancel)
         save = QPushButton("保存", self)
         save.setDefault(True)
+        save.setObjectName("primary")
         save.clicked.connect(self._save)
         buttons.addWidget(save)
         layout.addLayout(buttons)
@@ -327,7 +349,7 @@ class SettingsWindow(QWidget):
 
             request_permissions()
             self._hint_label.setText(
-                "请在系统设置的隐私与安全性中允许辅助功能和输入监控，然后重启 Fanyi。"
+                f"请在系统设置的隐私与安全性中允许辅助功能和输入监控，然后重启 {DISPLAY_NAME}。"
             )
         else:
             try:
@@ -402,7 +424,13 @@ class SettingsWindow(QWidget):
         self.raise_()
         self.activateWindow()
 
+    def paintEvent(self, event):
+        paint_canvas(self, self._theme)
+
     def _apply_style(self) -> None:
+        for panel in self._panels:
+            panel.set_theme(self._theme)
+        self.update()
         self.setStyleSheet(_build_settings_stylesheet(self._theme))
 
     def apply_theme(self, theme: Theme) -> None:

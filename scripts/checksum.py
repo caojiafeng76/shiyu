@@ -3,7 +3,9 @@ from pathlib import Path
 
 version = Path("VERSION").read_text().strip()
 files = [
-    p for p in Path("dist").glob(f"*{version}*") if p.suffix in {".exe", ".dmg", ".deb"}
+    p
+    for p in Path("dist").glob(f"shiyu*{version}*")
+    if p.suffix in {".exe", ".dmg", ".deb"}
 ]
 if len(files) != 1:
     raise SystemExit("Expected one native installer")

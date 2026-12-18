@@ -23,7 +23,7 @@ function column() {
 }
 
 function button(parent, label, handler) {
-    const b = new St.Button({label, style: 'padding: 6px 8px; border-radius: 6px; background-color: rgba(125,125,125,0.18);'});
+    const b = new St.Button({label, style: 'font-size: 13px; padding: 6px 8px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.23); background-color: rgba(95,169,195,0.17);'});
     b.connect('clicked', handler);
     parent.add_child(b);
     return b;
@@ -36,8 +36,8 @@ export default class Fanyi extends Extension {
         this._theme = this._system.connect('changed::color-scheme', () => this._style());
         this._options = {};
         this._serial = 0;
-        this._panel = new PanelMenu.Button(0, 'Fanyi');
-        this._panel.add_child(new St.Icon({icon_name: 'accessories-dictionary-symbolic', style_class: 'system-status-icon'}));
+        this._panel = new PanelMenu.Button(0, '拾语 Shiyu');
+        this._panel.add_child(new St.Icon({gicon: new Gio.FileIcon({file: this.dir.get_child('shiyu-symbolic.svg')}), style_class: 'system-status-icon'}));
         this._panel.menu.addAction('手动翻译', () => this._call('manual'));
         this._panel.menu.addAction('设置', () => this._call('settings'));
         Main.panel.addToStatusArea(this.uuid, this._panel);
@@ -79,7 +79,7 @@ export default class Fanyi extends Extension {
                 Shell.ActionMode.NORMAL, () => this._translate());
             this._bound = action !== Meta.KeyBindingAction.NONE;
             if (!this._bound)
-                Main.notify('Fanyi', '快捷键注册失败，请在设置中更换组合键。');
+                Main.notify('拾语 Shiyu', '快捷键注册失败，请在设置中更换组合键。');
         }
     }
 
@@ -87,7 +87,7 @@ export default class Fanyi extends Extension {
         if (!this._peer) {
             if (cmd !== 'disconnect') {
                 Gio.DesktopAppInfo.new('fanyi-app.desktop')?.launch([], null);
-                Main.notify('Fanyi', '请等待主程序启动后重试。');
+                Main.notify('拾语 Shiyu', '请等待主程序启动后重试。');
             }
             return;
         }
@@ -98,7 +98,7 @@ export default class Fanyi extends Extension {
                     conn.call_finish(res);
                 } catch {
                     if (this._panel)
-                        Main.notify('Fanyi', '主程序连接失败，请重启 Fanyi。');
+                        Main.notify('拾语 Shiyu', '主程序连接失败，请重启拾语 Shiyu。');
                 }
             });
     }
@@ -151,9 +151,17 @@ export default class Fanyi extends Extension {
         if (!this._box)
             return;
         const dark = this._system.get_string('color-scheme') === 'prefer-dark';
-        this._box.style = 'padding: 14px; spacing: 10px; border-radius: 14px; font-size: ' +
-            (this._options.font_size || 14) + 'px; ' + (dark ?
-                'background-color: #24252a; color: #f8f8fa;' : 'background-color: #fafafc; color: #24252a;');
+        const start = dark ? '#172d42' : '#eef8ff';
+        const end = dark ? '#143438' : '#dff9f3';
+        const ink = dark ? '#e5f6ff' : '#17354a';
+        const edge = dark ? 'rgba(193,241,255,0.26)' : 'rgba(255,255,255,0.92)';
+        this._box.style = `padding: 14px; spacing: 10px; border-radius: 18px;
+            border: 1px solid ${edge}; color: ${ink}; background-color: ${start};
+            background-gradient-direction: horizontal; background-gradient-start: ${start};
+            background-gradient-end: ${end}; font-size: ${this._options.font_size || 14}px;
+            box-shadow: 0px 6px 20px rgba(10,47,70,0.18);`;
+        if (this._source)
+            this._source.style = dark ? 'color: #a4bfd0;' : 'color: #526d80;';
         this._box.opacity = Math.round(255 * (this._options.opacity || 0.95));
     }
 
@@ -162,10 +170,9 @@ export default class Fanyi extends Extension {
         this._id = data.id;
         this._box = column();
         this._box.reactive = true;
-        this._style();
         const head = new St.BoxLayout({style: 'spacing: 6px;'});
         this._box.add_child(head);
-        this._grip = new St.Label({text: 'Fanyi  ⠿', reactive: true, x_expand: true});
+        this._grip = new St.Label({text: '拾语 Shiyu  ⠿', style: 'font-size: 13px; font-weight: bold;', reactive: true, x_expand: true});
         head.add_child(this._grip);
         button(head, '手动翻译', () => this._call('manual'));
         button(head, '设置', () => this._call('settings'));
@@ -184,7 +191,8 @@ export default class Fanyi extends Extension {
             body.add_child(item);
             return item;
         };
-        label(data.source || '');
+        this._source = label(data.source || '');
+        this._style();
         this._result = label('');
         this._status = label('正在翻译…');
         const row = new St.BoxLayout({style: 'spacing: 6px;'});
@@ -254,7 +262,7 @@ export default class Fanyi extends Extension {
             global.stage.disconnect(this._capture);
         this._capture = 0;
         this._box?.destroy();
-        this._box = null;
+        this._box = this._source = null;
         this._timerReset();
     }
 

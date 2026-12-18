@@ -1,7 +1,7 @@
 name: Desktop packages
 on:
   push:
-    branches: [main, codex/fanyi-macos-ubuntu]
+    branches: [main]
     paths-ignore: ['**.md']
   workflow_dispatch:
 
@@ -43,11 +43,11 @@ jobs:
           if (!(Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis -y }
           ./scripts/build_installer.ps1
           $v = (Get-Content VERSION).Trim()
-          $setup = Get-Item "dist/fanyi_setup_$v.exe"
+          $setup = Get-Item "dist/shiyu_setup_$v.exe"
           if ($setup.VersionInfo.ProductVersion -ne "$v.0") { throw 'Wrong installer version' }
           $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw 'Installer failed' }
-          $exe = Get-Item "$env:ProgramFiles/fanyi-app/fanyi.exe"
+          $exe = Get-Item "$env:ProgramFiles/Shiyu/shiyu.exe"
           $process = Start-Process -FilePath $exe.FullName -ArgumentList '--smoke-test' -WindowStyle Hidden -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw 'Startup failed' }
       - if: runner.os != 'Windows'
@@ -57,10 +57,10 @@ jobs:
       - run: python scripts/checksum.py
       - uses: actions/upload-artifact@v6
         with:
-          name: fanyi-${{ matrix.os }}
+          name: shiyu-${{ matrix.os }}
           if-no-files-found: error
           path: |
-            dist/fanyi_setup_*.exe
+            dist/shiyu_setup_*.exe
             dist/*.deb
             dist/*.dmg
             dist/*.sha256
@@ -80,12 +80,81 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: fanyi-ubuntu-24.04
+          name: shiyu-ubuntu-24.04
+      - if: matrix.os == 'ubuntu-24.04'
+        uses: actions/checkout@v6
+        with:
+          ref: 0f808f799d86ab61979ac59aeb74c41187c9eabc
+          persist-credentials: false
+          path: previous
+      - if: matrix.os == 'ubuntu-24.04'
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - if: matrix.os == 'ubuntu-24.04'
+        working-directory: previous
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libglib2.0-bin
+          python -m pip install -r requirements-dev.txt
+          python scripts/package.py
+          sudo apt-get install --no-install-recommends -y ./dist/fanyi_1.2.0_amd64.deb
       - name: Install and check desktop
         run: |
           sha256sum -c *.sha256
           sudo apt-get update -qq
-          sudo apt-get install --no-install-recommends -y ./fanyi_*.deb gnome-shell gnome-keyring dbus-x11 libgl1-mesa-dri xwayland
-          test "$(dpkg-query -W -f='${Version}' fanyi-app)" = "$(cat VERSION)"
-          QT_QPA_PLATFORM=offscreen dbus-run-session -- fanyi-app --smoke-test
+          sudo apt-get install --no-install-recommends -y ./shiyu_*.deb gnome-shell gnome-keyring dbus-x11 libgl1-mesa-dri xwayland
+          test "$(dpkg-query -W -f='${Version}' shiyu)" = "$(cat VERSION)"
+          test -x /opt/fanyi-app/Fanyi
+          test "$(readlink -f /usr/bin/fanyi-app)" = "$(readlink -f /usr/bin/shiyu)"
+          grep -Fxq 'Name=拾语 Shiyu' /usr/share/applications/fanyi-app.desktop
+          QT_QPA_PLATFORM=offscreen dbus-run-session -- shiyu --smoke-test
           dbus-run-session -- bash scripts/check-shell.sh
+
+  upgrade-windows:
+    needs: package
+    if: always() && !cancelled()
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: shiyu-windows-2022
+      - uses: actions/checkout@v6
+        with:
+          ref: 0f808f799d86ab61979ac59aeb74c41187c9eabc
+          persist-credentials: false
+          path: old
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - working-directory: old
+        shell: pwsh
+        run: |
+          $env:Path += ";C:\Program Files (x86)\NSIS"
+          if (!(Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis -y }
+          python -m pip install -r requirements-dev.txt
+          ./scripts/build_installer.ps1
+      - name: Verify migration in a clean VM
+        timeout-minutes: 3
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          function Invoke-CheckedProcess($path, $argument) {
+            Write-Host "Checking $path"
+            $process = Start-Process -FilePath $path -ArgumentList $argument -WindowStyle Hidden -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Failed $path" }
+          }
+          Invoke-CheckedProcess "$pwd/old/dist/fanyi_setup_1.2.0.exe" '/S'
+          $dir = "$env:ProgramFiles\fanyi-app"
+          $config = "$dir\config.json"
+          Set-Content $config '{"popup":{"width":420}}'
+          $hash = (Get-FileHash $config).Hash
+          $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
+          Copy-Item "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\fanyi-app\fanyi-app.lnk" "$desktop\fanyi-app.lnk"
+          Invoke-CheckedProcess (Get-Item shiyu_setup_*.exe).FullName '/S'
+          if ((Get-FileHash $config).Hash -ne $hash) { throw 'Config overwritten' }
+          if ((Test-Path "$dir\fanyi.exe") -or (Test-Path "$desktop\fanyi-app.lnk")) { throw 'Legacy entries remain' }
+          if (!(Test-Path "$desktop\拾语 Shiyu.lnk")) { throw 'Missing shortcut' }
+          Invoke-CheckedProcess "$dir\shiyu.exe" '--smoke-test'

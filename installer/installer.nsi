@@ -1,4 +1,4 @@
-﻿; fanyi-app NSIS 安装脚本
+﻿; 拾语 Shiyu NSIS 安装脚本
 ; 用法: makensis /DVERSION=1.0.0 /DBUILD_DIR=..\dist installer\installer.nsi
 ; 注意: 本文件必须保存为 UTF-8 带 BOM，否则中文界面乱码
 
@@ -22,15 +22,18 @@ Unicode True
 ; ---------------------------------------------------------------------------
 ; 基本信息
 ; ---------------------------------------------------------------------------
-!define APP_NAME "fanyi-app"
-!define APP_EXE "fanyi.exe"
-!define PUBLISHER "fanyi-app"
+!define APP_NAME "拾语 Shiyu"
+!define APP_KEY "Shiyu"
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\fanyi-app"
+!define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
+!define APP_EXE "shiyu.exe"
+!define PUBLISHER "Shiyu"
 !define URL_INFO "https://github.com/caojiafeng76/shiyu"
 
 Name "${APP_NAME} v${VERSION}"
-OutFile "${BUILD_DIR}\fanyi_setup_${VERSION}.exe"
-InstallDir "$PROGRAMFILES64\${APP_NAME}"
-InstallDirRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" "InstallLocation"
+OutFile "${BUILD_DIR}\shiyu_setup_${VERSION}.exe"
+InstallDir "$PROGRAMFILES64\Shiyu"
+InstallDirRegKey HKLM "${UNINSTALL_KEY}" "InstallLocation"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 
@@ -76,19 +79,28 @@ Page custom PageInstallOptions PageInstallOptionsLeave
 ; ---------------------------------------------------------------------------
 ; 安装前检查: 提示关闭运行中的实例
 ; ---------------------------------------------------------------------------
+Var desktopEnabled
+Var autoEnabled
+Var previousDir
+
 Function .onInit
-  ; 检测运行中的 fanyi-app 进程
-  nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq ${APP_EXE}" /NH'
-  Pop $0
-  Pop $1
-  StrCpy $2 $1 9
-  ${If} $2 == "${APP_EXE}"
-    ${If} ${Silent}
-      Abort
-    ${EndIf}
-    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION \
-      "检测到 ${APP_NAME} 正在运行。$\n请先退出程序后再继续安装。" \
-      IDOK +2
+  ReadRegStr $previousDir HKLM "${UNINSTALL_KEY}" "InstallLocation"
+  SetShellVarContext all
+  IfFileExists "$DESKTOP\fanyi-app.lnk" 0 +2
+    StrCpy $desktopEnabled 1
+  IfFileExists "$DESKTOP\${APP_NAME}.lnk" 0 +2
+    StrCpy $desktopEnabled 1
+  ReadRegStr $0 HKCU "${RUN_KEY}" "fanyi-app"
+  ReadRegStr $1 HKCU "${RUN_KEY}" "${APP_KEY}"
+  ${If} $0 != ""
+  ${OrIf} $1 != ""
+    StrCpy $autoEnabled 1
+  ${EndIf}
+  ; 复用新旧程序共同的单实例锁。
+  System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "Global\fanyi-app-single-instance-mutex") p.r0'
+  ${If} $0 != 0
+    System::Call 'kernel32::CloseHandle(p r0)'
+    MessageBox MB_OK|MB_ICONEXCLAMATION "请先退出正在运行的拾语或旧版 Fanyi，再重新安装。" /SD IDOK
     Abort
   ${EndIf}
 FunctionEnd
@@ -113,14 +125,20 @@ Function PageInstallOptions
   Pop $cbDesktop
   ${NSD_CreateCheckBox} 0 32u 100% 12u "开机自动启动 ${APP_NAME}"
   Pop $cbAutoStart
+  ${If} $desktopEnabled == 1
+    ${NSD_Check} $cbDesktop
+  ${EndIf}
+  ${If} $autoEnabled == 1
+    ${NSD_Check} $cbAutoStart
+  ${EndIf}
   nsDialogs::Show
 FunctionEnd
 
 Function PageInstallOptionsLeave
   ${NSD_GetState} $cbDesktop $0
-  StrCpy $cbDesktop $0
+  StrCpy $desktopEnabled $0
   ${NSD_GetState} $cbAutoStart $0
-  StrCpy $cbAutoStart $0
+  StrCpy $autoEnabled $0
 FunctionEnd
 
 ; ---------------------------------------------------------------------------
@@ -145,6 +163,20 @@ Section "${APP_NAME} (必需)" SecMain
   ; 卸载程序
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
+  File "..\assets\NOTICE.txt"
+  File "..\assets\Apache-2.0.txt"
+
+  ; 仅替换登记过的旧程序，不动配置和其他文件。
+  ${If} $previousDir != ""
+  ${AndIf} $previousDir == $INSTDIR
+    Delete "$INSTDIR\fanyi.exe"
+  ${EndIf}
+  Delete "$DESKTOP\fanyi-app.lnk"
+  Delete "$SMPROGRAMS\fanyi-app\fanyi-app.lnk"
+  Delete "$SMPROGRAMS\fanyi-app\卸载 fanyi-app.lnk"
+  RMDir "$SMPROGRAMS\fanyi-app"
+  DeleteRegValue HKCU "${RUN_KEY}" "fanyi-app"
+
   ; 开始菜单
   CreateDirectory "$SMPROGRAMS\${APP_NAME}"
   CreateShortCut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" \
@@ -153,51 +185,55 @@ Section "${APP_NAME} (必需)" SecMain
     "$INSTDIR\uninstall.exe"
 
   ; 可选: 桌面快捷方式
-  ${If} $cbDesktop == 1
+  ${If} $desktopEnabled == 1
     CreateShortCut "$DESKTOP\${APP_NAME}.lnk" \
       "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
+  ${Else}
+    Delete "$DESKTOP\${APP_NAME}.lnk"
   ${EndIf}
 
   ; 可选: 开机自启（键名与 core/autostart.py 保持一致）
-  ${If} $cbAutoStart == 1
+  ${If} $autoEnabled == 1
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" \
-      "${APP_NAME}" '"$INSTDIR\${APP_EXE}"'
+      "${APP_KEY}" '"$INSTDIR\${APP_EXE}"'
+  ${Else}
+    DeleteRegValue HKCU "${RUN_KEY}" "${APP_KEY}"
   ${EndIf}
 
   ; Add/Remove Programs 条目
   WriteRegStr HKLM \
-    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" \
+    "${UNINSTALL_KEY}" \
     "DisplayName" "${APP_NAME}"
   WriteRegStr HKLM \
-    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" \
+    "${UNINSTALL_KEY}" \
     "DisplayIcon" "$INSTDIR\${APP_EXE},0"
   WriteRegStr HKLM \
-    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" \
+    "${UNINSTALL_KEY}" \
     "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM \
-    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" \
+    "${UNINSTALL_KEY}" \
     "Publisher" "${PUBLISHER}"
   WriteRegStr HKLM \
-    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" \
+    "${UNINSTALL_KEY}" \
     "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM \
-    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" \
+    "${UNINSTALL_KEY}" \
     "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
   WriteRegStr HKLM \
-    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" \
+    "${UNINSTALL_KEY}" \
     "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM \
-    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" \
+    "${UNINSTALL_KEY}" \
     "URLInfoAbout" "${URL_INFO}"
   WriteRegDWORD HKLM \
-    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" \
+    "${UNINSTALL_KEY}" \
     "NoModify" 1
   WriteRegDWORD HKLM \
-    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" \
+    "${UNINSTALL_KEY}" \
     "NoRepair" 1
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKLM \
-    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" \
+    "${UNINSTALL_KEY}" \
     "EstimatedSize" $0
 SectionEnd
 
@@ -208,12 +244,14 @@ Section "Uninstall"
   SetShellVarContext all
 
   ; 清除自启（无论安装时是否勾选）
-  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_NAME}"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_KEY}"
 
   ; 结束运行中的进程
   nsExec::ExecToLog 'taskkill /IM ${APP_EXE} /F /T'
   Sleep 500
 
+  Delete "$INSTDIR\NOTICE.txt"
+  Delete "$INSTDIR\Apache-2.0.txt"
   ; 删除程序文件
   Delete "$INSTDIR\${APP_EXE}"
   Delete "$INSTDIR\config.example.json"
@@ -225,8 +263,8 @@ Section "Uninstall"
       IDNO keep_config
     Delete "$INSTDIR\config.json"
     SetShellVarContext current
-    Delete "$LOCALAPPDATA\${APP_NAME}\config.json"
-    RMDir "$LOCALAPPDATA\${APP_NAME}"
+    Delete "$LOCALAPPDATA\fanyi-app\config.json"
+    RMDir "$LOCALAPPDATA\fanyi-app"
     SetShellVarContext all
     keep_config:
   ${EndIf}
@@ -241,7 +279,7 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\${APP_NAME}"
 
   ; 删除 Add/Remove Programs
-  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
+  DeleteRegKey HKLM "${UNINSTALL_KEY}"
 
   SetAutoClose true
 SectionEnd

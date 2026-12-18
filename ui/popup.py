@@ -18,66 +18,19 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QStyle,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from ui.speech_button import SpeechButton
+from ui.glass import paint_canvas, controls, action_icon
 from ui.theme import DARK, Theme
 
 logger = logging.getLogger(__name__)
 
 _CURSOR_OFFSET = 16
 _SCREEN_MARGIN = 8
-
-_STYLE = """
-#container {
-    background-color: %(popup_bg)s;
-    border: 1px solid %(popup_border)s;
-    border-radius: 10px;
-}
-#source {
-    color: %(popup_source)s;
-    font-size: %(small)dpx;
-}
-#result {
-    color: %(popup_result)s;
-    font-size: %(base)dpx;
-    line-height: 150%%;
-}
-#status {
-    color: %(popup_status)s;
-    font-size: %(base)dpx;
-}
-#error {
-    color: %(popup_error)s;
-    font-size: %(base)dpx;
-}
-#footer {
-    color: %(popup_footer)s;
-    font-size: %(tiny)dpx;
-}
-QPushButton {
-    background-color: transparent;
-    color: %(popup_button)s;
-    border: none;
-    padding: 2px 6px;
-    font-size: %(tiny)dpx;
-}
-QPushButton:hover {
-    color: %(popup_button_hover)s;
-}
-#closeButton {
-    background-color: transparent;
-    color: %(popup_button)s;
-    border: none;
-    padding: 0;
-    font-size: %(base)dpx;
-}
-#closeButton:hover { color: %(popup_button_hover)s; }
-"""
 
 
 class TranslationPopup(QWidget):
@@ -159,9 +112,6 @@ class TranslationPopup(QWidget):
 
         self._close_button = QToolButton(container)
         self._close_button.setObjectName("closeButton")
-        self._close_button.setIcon(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarCloseButton)
-        )
         self._close_button.setFixedSize(24, 24)
         self._close_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self._close_button.setAccessibleName("关闭")
@@ -172,6 +122,8 @@ class TranslationPopup(QWidget):
         self._result_label = QLabel(container)
         self._result_label.setObjectName("result")
         self._result_label.setWordWrap(True)
+        self._result_label.setTextFormat(Qt.TextFormat.PlainText)
+        self._source_label.setTextFormat(Qt.TextFormat.PlainText)
         self._result_label.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse
         )
@@ -185,6 +137,7 @@ class TranslationPopup(QWidget):
         footer.addWidget(self._footer_label, 1)
 
         self._copy_button = QPushButton("复制", container)
+        self._copy_button.setObjectName("copyButton")
         self._copy_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self._copy_button.clicked.connect(self._copy_result)
         self._result_speak_button = SpeechButton(container, "朗读译文")
@@ -194,25 +147,26 @@ class TranslationPopup(QWidget):
         footer.addWidget(self._copy_button)
         layout.addLayout(footer)
 
+    def paintEvent(self, event):
+        paint_canvas(self, self._theme, 16)
+
     def _apply_style(self) -> None:
-        theme = self._theme
+        t = self._theme
+        self._close_button.setIcon(action_icon("close", t.ink))
+        self._copy_button.setIcon(action_icon("copy", t.accent))
+        self.ensurePolished()
         self.setStyleSheet(
-            _STYLE
-            % {
-                "popup_bg": theme.popup_bg,
-                "popup_border": theme.popup_border,
-                "popup_source": theme.popup_source,
-                "popup_result": theme.popup_result,
-                "popup_status": theme.popup_status,
-                "popup_error": theme.popup_error,
-                "popup_footer": theme.popup_footer,
-                "popup_button": theme.popup_button,
-                "popup_button_hover": theme.popup_button_hover,
-                "base": self._font_size,
-                "small": max(10, self._font_size - 2),
-                "tiny": max(9, self._font_size - 4),
-            }
+            controls(t, 12)
+            + f"""
+            #container {{background:transparent;}}
+            QLabel {{background:transparent;color:{t.ink};font-size:{self._font_size}px;}}
+            #source {{color:{t.muted};font-size:{max(10, self._font_size - 2)}px;}}
+            #footer {{color:{t.muted};font-size:11px;}}
+            #status {{color:{t.muted};}}
+            #error {{color:{t.danger};}}
+        """
         )
+        self.update()
 
     def showEvent(self, event) -> None:  # noqa: N802 (Qt 命名约定)
         """窗口首次创建后打上 NOACTIVATE 标记。"""

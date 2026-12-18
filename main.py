@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from core.brand import DISPLAY_NAME
 import sys
 from desktop.paths import log_dir
 
@@ -41,13 +42,13 @@ def main() -> int:
         # Qt 尚未初始化，用最小化的 app 弹一次提示
         app = QApplication(sys.argv)
         QMessageBox.information(
-            None, "fanyi-app", "程序已在运行，请查看窗口或系统菜单。"
+            None, DISPLAY_NAME, "程序已在运行，请查看窗口或系统菜单。"
         )
         del app
         return 0
 
     app = QApplication(sys.argv)
-    app.setApplicationName("fanyi-app")
+    app.setApplicationName(DISPLAY_NAME)
     app.setWindowIcon(load_app_icon())
     # 关闭设置窗口不应退出程序，靠托盘常驻
     app.setQuitOnLastWindowClosed(False)
@@ -90,7 +91,7 @@ def main() -> int:
     app.aboutToQuit.connect(instance.release)
 
     translator.start()
-    logger.info("fanyi-app 已启动")
+    logger.info("%s 已启动", DISPLAY_NAME)
 
     return app.exec()
 

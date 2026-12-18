@@ -128,10 +128,16 @@ def test_dragging_popup_moves_it(popup: TranslationPopup) -> None:
 
 def test_apply_theme_switches_stylesheet(popup: TranslationPopup) -> None:
     popup.apply_theme(LIGHT)
-    assert LIGHT.popup_bg in popup.styleSheet()
+    assert LIGHT.ink in popup.styleSheet()
+    popup.show_loading("Hello")
+    popup.show_result("Hello", "你好", "test")
+    QApplication.processEvents()
+    assert (
+        popup._result_label.palette().windowText().color().name() == LIGHT.ink.lower()
+    )
 
     popup.apply_theme(DARK)
-    assert DARK.popup_bg in popup.styleSheet()
+    assert DARK.ink in popup.styleSheet()
 
 
 def test_long_output_keeps_controls_on_screen(popup: TranslationPopup) -> None:

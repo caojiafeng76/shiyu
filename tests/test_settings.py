@@ -8,16 +8,16 @@ from ui.theme import DARK, LIGHT
 
 def test_dark_stylesheet_contains_dark_tokens() -> None:
     stylesheet = _build_settings_stylesheet(DARK)
-    assert DARK.settings_bg in stylesheet
-    assert DARK.settings_field_bg in stylesheet
-    assert DARK.settings_hint in stylesheet
+    assert DARK.glass in stylesheet
+    assert DARK.field in stylesheet
+    assert DARK.muted in stylesheet
     assert "#hintLabel" in stylesheet
 
 
 def test_light_stylesheet_contains_light_tokens() -> None:
     stylesheet = _build_settings_stylesheet(LIGHT)
-    assert LIGHT.settings_bg in stylesheet
-    assert LIGHT.settings_field_bg in stylesheet
+    assert LIGHT.glass in stylesheet
+    assert LIGHT.field in stylesheet
 
 
 def test_preview_uses_unsaved_options_and_saves_encrypted(tmp_path, monkeypatch):

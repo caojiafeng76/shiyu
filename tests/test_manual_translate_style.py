@@ -7,15 +7,15 @@ from ui.theme import DARK, LIGHT
 def test_light_stylesheet_contains_light_tokens() -> None:
     stylesheet = build_manual_translate_stylesheet(14, LIGHT)
     for token in (
-        LIGHT.manual_canvas,
-        LIGHT.manual_surface,
-        LIGHT.manual_blue,
-        LIGHT.manual_line,
-        LIGHT.manual_danger,
+        LIGHT.ink,
+        LIGHT.field,
+        LIGHT.accent,
+        LIGHT.line,
+        LIGHT.danger,
     ):
         assert token in stylesheet
     assert "#manualWindow" in stylesheet
-    assert "#inputSurface" in stylesheet
+    assert "#input" in stylesheet
     assert "#translateButton:disabled" in stylesheet
     assert "%(base)" not in stylesheet
 
@@ -23,10 +23,10 @@ def test_light_stylesheet_contains_light_tokens() -> None:
 def test_dark_stylesheet_contains_dark_tokens() -> None:
     stylesheet = build_manual_translate_stylesheet(14, DARK)
     for token in (
-        DARK.manual_canvas,
-        DARK.manual_surface,
-        DARK.manual_ink,
-        DARK.manual_line,
+        DARK.ink,
+        DARK.field,
+        DARK.muted,
+        DARK.line,
     ):
         assert token in stylesheet
 
@@ -34,4 +34,4 @@ def test_dark_stylesheet_contains_dark_tokens() -> None:
 def test_small_font_sizes_are_clamped() -> None:
     stylesheet = build_manual_translate_stylesheet(1, LIGHT)
     assert "font-size: 10px" in stylesheet
-    assert "font-size: 11px" in stylesheet
+    assert "font-size: 1px" not in stylesheet

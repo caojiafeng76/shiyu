@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from core.brand import DISPLAY_NAME
 import sys
 from pathlib import Path
 
@@ -63,7 +64,7 @@ class TrayIcon(QSystemTrayIcon):
 
     def __init__(self) -> None:
         super().__init__(load_app_icon())
-        self.setToolTip("Fanyi · 划词翻译与朗读")
+        self.setToolTip(f"{DISPLAY_NAME} · 划词翻译与朗读")
         self._build_menu()
         self.activated.connect(self._on_activated)
 

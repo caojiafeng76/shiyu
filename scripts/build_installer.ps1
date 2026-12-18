@@ -1,15 +1,15 @@
 <#
 .SYNOPSIS
-    一键构建 fanyi-app：PyInstaller 打包 exe + makensis 打包 NSIS 安装包。
+    一键构建 拾语 Shiyu：PyInstaller 打包 exe + makensis 打包 NSIS 安装包。
 
 .PARAMETER SkipPyInstaller
-    跳过 exe 重建，仅重新打包安装包（要求 dist\fanyi.exe 已存在）。
+    跳过 exe 重建，仅重新打包安装包（要求 dist\shiyu.exe 已存在）。
 .PARAMETER SkipNSIS
     仅构建 exe，不打包安装包。
 
 产物:
-    dist\fanyi.exe                     — 单文件程序
-    dist\fanyi_setup_<VERSION>.exe     — NSIS 安装包
+    dist\shiyu.exe                     — 单文件程序
+    dist\shiyu_setup_<VERSION>.exe     — NSIS 安装包
 
 前置:
     - Python 3.12+（建议用项目 .venv，已安装 requirements-dev.txt）
@@ -26,7 +26,7 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Split-Path -Parent $ScriptDir
 
 Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "  fanyi-app 安装包构建" -ForegroundColor Cyan
+Write-Host "  拾语 Shiyu 安装包构建" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -65,13 +65,13 @@ if (-not $makensis) {
 }
 
 # ---------------------------------------------------------------------------
-# 3. 构建 exe（fanyi.spec 内置从 VERSION 读取版本号）
+# 3. 构建 exe（shiyu.spec 内置从 VERSION 读取版本号）
 # ---------------------------------------------------------------------------
 if (-not $SkipPyInstaller) {
     Write-Host "[INFO] 运行 PyInstaller ..." -ForegroundColor Yellow
     Push-Location $ProjectRoot
     try {
-        pyinstaller fanyi.spec --clean --noconfirm
+        pyinstaller shiyu.spec --clean --noconfirm
         if ($LASTEXITCODE -ne 0) {
             Write-Host "[ERROR] PyInstaller 构建失败 (exit code: $LASTEXITCODE)" -ForegroundColor Red
             exit 1
@@ -89,13 +89,13 @@ else {
 # ---------------------------------------------------------------------------
 # 4. 验证产物
 # ---------------------------------------------------------------------------
-$ExePath = Join-Path $ProjectRoot "dist\fanyi.exe"
+$ExePath = Join-Path $ProjectRoot "dist\shiyu.exe"
 if (-not (Test-Path $ExePath)) {
-    Write-Host "[ERROR] 未找到 dist\fanyi.exe，请先构建 exe（或去掉 -SkipPyInstaller）" -ForegroundColor Red
+    Write-Host "[ERROR] 未找到 dist\shiyu.exe，请先构建 exe（或去掉 -SkipPyInstaller）" -ForegroundColor Red
     exit 1
 }
 $exeSizeMB = [math]::Round((Get-Item $ExePath).Length / 1MB, 1)
-Write-Host "[INFO] fanyi.exe: $exeSizeMB MB" -ForegroundColor Green
+Write-Host "[INFO] shiyu.exe: $exeSizeMB MB" -ForegroundColor Green
 
 # ---------------------------------------------------------------------------
 # 5. 构建 NSIS 安装包
@@ -135,15 +135,16 @@ else {
 # ---------------------------------------------------------------------------
 # 6. 完成
 # ---------------------------------------------------------------------------
-$SetupPath = Join-Path $ProjectRoot "dist\fanyi_setup_$Version.exe"
-if (Test-Path $SetupPath) {
+$SetupPath = Join-Path $ProjectRoot "dist\shiyu_setup_$Version.exe"
+if (-not $SkipNSIS -and !(Test-Path $SetupPath)) { throw "未找到安装包 $SetupPath" }
+if (-not $SkipNSIS) {
     $setupSizeMB = [math]::Round((Get-Item $SetupPath).Length / 1MB, 1)
     Write-Host ""
     Write-Host "========================================" -ForegroundColor Cyan
     Write-Host "  构建成功!" -ForegroundColor Green
     Write-Host "========================================" -ForegroundColor Cyan
-    Write-Host "  程序:     dist\fanyi.exe ($exeSizeMB MB)" -ForegroundColor White
-    Write-Host "  安装包:   dist\fanyi_setup_$Version.exe ($setupSizeMB MB)" -ForegroundColor White
+    Write-Host "  程序:     dist\shiyu.exe ($exeSizeMB MB)" -ForegroundColor White
+    Write-Host "  安装包:   dist\shiyu_setup_$Version.exe ($setupSizeMB MB)" -ForegroundColor White
     Write-Host "  版本:     $Version" -ForegroundColor White
     Write-Host ""
 }

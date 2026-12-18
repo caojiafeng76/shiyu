@@ -1,4 +1,4 @@
-# fanyi-app — 开发指南
+# 拾语 Shiyu — 开发指南
 
 Windows、macOS 和 Ubuntu 共用 PyQt6、DeepSeek 翻译及豆包流式朗读。安装、权限和用户数据路径见 [安装指南](docs/installation.md)。
 
@@ -38,7 +38,7 @@ fanyi-app/
 ├── requirements.txt           # 精确版本锁定
 ├── requirements-dev.txt       # 开发依赖（pytest、ruff 等）
 ├── main.py                    # 入口：启动 QApplication + 托盘 + 钩子
-├── fanyi.spec                 # PyInstaller 打包配置（含版本资源）
+├── shiyu.spec                 # PyInstaller 打包配置（含版本资源）
 ├── config.json                # 用户配置（API Key、设置），不提交到 git
 ├── config.example.json        # 配置模板，提交到 git
 │
@@ -127,7 +127,7 @@ pytest tests/ -v
 
 #### 持续集成
 
-`.github/workflows/desktop.yml` 在独立分支的代码推送上触发。用 Python 3.12 运行 pytest、Ruff 和原生打包，运行安装包内的 `--smoke-test`。测试模式用临时配置，绕开已有实例，不调用付费接口。GNOME 用隔离的 Wayland 会话与仅供 CI 的测试子类检查扩展和 D-Bus。测试脚本不进入 DEB。实机验收见 [验收清单](docs/verification.md)。
+`.github/workflows/desktop.yml` 在主分支的代码推送上触发。用 Python 3.12 运行 pytest、Ruff 和原生打包，运行安装包内的 `--smoke-test`。测试模式用临时配置，绕开已有实例，不调用付费接口。GNOME 用隔离的 Wayland 会话与仅供 CI 的测试子类检查扩展和 D-Bus。测试脚本不进入 DEB。实机验收见 [验收清单](docs/verification.md)。
 
 #### Windows 一键构建安装包
 
@@ -140,30 +140,30 @@ pytest tests/ -v
 - [NSIS 3.x](https://nsis.sourceforge.io/Download) 已安装且 `makensis` 在 PATH 中
 
 产物：
-- `dist/fanyi.exe` — 单文件可执行程序（含版本资源）
-- `dist/fanyi_setup_<版本>.exe` — NSIS 安装包
+- `dist/shiyu.exe` — 单文件可执行程序（含版本资源）
+- `dist/shiyu_setup_<版本>.exe` — NSIS 安装包
 
 构建脚本参数：
 - `-SkipPyInstaller` — 跳过 PyInstaller 构建（仅打包 NSIS）
 - `-SkipNSIS` — 跳过 NSIS 构建（仅生成 exe）
 
-版本号单一来源：仓库根目录 `VERSION` 文件（`X.Y.Z` 格式）。`fanyi.spec` 在构建时直接读取该文件生成 exe 版本资源，`build_installer.ps1` 通过 `-DVERSION=` 传给 makensis。后续发版只需修改 `VERSION` 文件。
+版本号单一来源：仓库根目录 `VERSION` 文件（`X.Y.Z` 格式）。`shiyu.spec` 在构建时直接读取该文件生成 exe 版本资源，`build_installer.ps1` 通过 `-DVERSION=` 传给 makensis。后续发版只需修改 `VERSION` 文件。
 
 #### 仅构建 exe
 
 ```bash
-pyinstaller fanyi.spec
-# 产物在 dist/fanyi.exe
+pyinstaller shiyu.spec
+# 产物在 dist/shiyu.exe
 ```
 
 #### 安装包逻辑要点
 
-- 安装到 `$PROGRAMFILES64\fanyi-app`
+- 新安装到 `$PROGRAMFILES64\Shiyu`，覆盖升级沿用旧卸载项记录的安装目录
 - 不覆盖已有 `config.json`（首次安装时从 `config.example.json` 复制生成）
-- 自启注册表键与 `core/autostart.py` 一致：`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\fanyi-app`
-- 静默安装（`/S`）：无界面，桌面快捷方式和自启均不勾选
+- 自启注册表键与 `core/autostart.py` 一致：`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Shiyu`
+- 静默安装（`/S`）：无界面，新安装默认无桌面快捷方式和自启，升级继承旧选项
 - 卸载时清理自启、快捷方式和 Add/Remove Programs 条目
-- 已知限制：Program Files 下非管理员运行无法写入 `config.json`，配置修改失败仅记日志不弹窗
+- Program Files 安装版优先使用当前用户的 `%LOCALAPPDATA%\fanyi-app\config.json`，没有时继承安装目录配置
 
 ---
 

@@ -4,25 +4,25 @@
 
 拾语是一款支持 Windows、macOS 和 Ubuntu 的桌面翻译与朗读工具。阅读英文文档时，选中一句话，触发快捷键或长按中键，就能在鼠标旁查看译文。点一下原文或译文的朗读按钮，就能听到对应的发音。
 
-[GitHub 下载](https://github.com/caojiafeng76/shiyu/releases/tag/v1.2.0) · [Gitee 下载](https://gitee.com/caojiafeng/shiyu/releases/tag/v1.2.0) · [首次设置](#首次设置) · [安装与权限详解](docs/installation.md) · [更新记录](CHANGELOG.md)
+[GitHub 下载](https://github.com/caojiafeng76/shiyu/releases/tag/v1.3.0) · [Gitee 下载](https://gitee.com/caojiafeng/shiyu/releases/tag/v1.3.0) · [首次设置](#首次设置) · [安装与权限详解](docs/installation.md) · [更新记录](CHANGELOG.md)
 
-## 下载 1.2.0
+## 下载 1.3.0
 
-本版安装包、应用菜单和系统权限列表仍使用 **Fanyi** 或 **fanyi-app**。安装后请按这个名称查找应用。下载对应系统的安装包即可，无需安装 Python。
+新版采用冰蓝与青绿的磨砂玻璃界面，手动翻译、划词浮窗和设置随系统切换深浅色。应用和安装包已统一改名为 **拾语 Shiyu**。从旧版 Fanyi 升级前请先退出应用，保留原有配置，详见[升级指南](docs/installation.md)。
 
 | 系统 | GitHub | Gitee | 默认划词操作 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | [Windows EXE](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/fanyi_setup_1.2.0.exe) | [Windows EXE](https://gitee.com/caojiafeng/shiyu/releases/download/v1.2.0/fanyi_setup_1.2.0.exe) | 长按鼠标中键 0.5 秒 |
-| macOS 13+，Apple M 系列 | [Apple Silicon DMG](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/Fanyi-1.2.0-arm64.dmg) | [Apple Silicon DMG](https://gitee.com/caojiafeng/shiyu/releases/download/v1.2.0/Fanyi-1.2.0-arm64.dmg) | Control + Option + Y，或长按中键 |
-| macOS 13+，Intel | [Intel DMG](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/Fanyi-1.2.0-x86_64.dmg) | [Intel DMG](https://gitee.com/caojiafeng/shiyu/releases/download/v1.2.0/Fanyi-1.2.0-x86_64.dmg) | Control + Option + Y，或长按中键 |
-| Ubuntu 24.04 / 26.04，x86_64，GNOME | [Ubuntu DEB](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/fanyi_1.2.0_amd64.deb) | [Ubuntu DEB](https://gitee.com/caojiafeng/shiyu/releases/download/v1.2.0/fanyi_1.2.0_amd64.deb) | Ctrl + Alt + Y |
+| Windows 10 / 11 | [Windows EXE](https://github.com/caojiafeng76/shiyu/releases/download/v1.3.0/shiyu_setup_1.3.0.exe) | [Windows EXE](https://gitee.com/caojiafeng/shiyu/releases/download/v1.3.0/shiyu_setup_1.3.0.exe) | 长按鼠标中键 0.5 秒 |
+| macOS 13+，Apple M 系列 | [Apple Silicon DMG](https://github.com/caojiafeng76/shiyu/releases/download/v1.3.0/shiyu-1.3.0-arm64.dmg) | [Apple Silicon DMG](https://gitee.com/caojiafeng/shiyu/releases/download/v1.3.0/shiyu-1.3.0-arm64.dmg) | Control + Option + Y，或长按中键 |
+| macOS 13+，Intel | [Intel DMG](https://github.com/caojiafeng76/shiyu/releases/download/v1.3.0/shiyu-1.3.0-x86_64.dmg) | [Intel DMG](https://gitee.com/caojiafeng/shiyu/releases/download/v1.3.0/shiyu-1.3.0-x86_64.dmg) | Control + Option + Y，或长按中键 |
+| Ubuntu 24.04 / 26.04，x86_64，GNOME | [Ubuntu DEB](https://github.com/caojiafeng76/shiyu/releases/download/v1.3.0/shiyu_1.3.0_amd64.deb) | [Ubuntu DEB](https://gitee.com/caojiafeng/shiyu/releases/download/v1.3.0/shiyu_1.3.0_amd64.deb) | Ctrl + Alt + Y |
 
-[下载 SHA-256 校验清单](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/SHA256SUMS) · [Gitee 校验清单](https://gitee.com/caojiafeng/shiyu/releases/download/v1.2.0/SHA256SUMS)。Release 里的 Source code 是源码压缩包。
+[下载 SHA-256 校验清单](https://github.com/caojiafeng76/shiyu/releases/download/v1.3.0/SHA256SUMS) · [Gitee 校验清单](https://gitee.com/caojiafeng/shiyu/releases/download/v1.3.0/SHA256SUMS)。Release 里的 Source code 是源码压缩包。
 
 ## 主要功能
 
 - **划词翻译**。使用 DeepSeek 翻译选区。浮窗支持拖动、复制译文、调整字号、透明度和自动关闭时间。
-- **手动翻译**。输入或粘贴文本后按翻译按钮。只想听发音时，可以直接朗读输入的内容。
+- **手动翻译**。输入或粘贴文本后点击翻译，或按 Ctrl + Enter。只想听发音时，可以直接朗读输入的内容。
 - **流式朗读**。豆包语音合成 2.0 边合成边播放，长文自动分段。原文和译文可分别朗读，切换内容会中断上一段。
 - **按语言选择音色**。英文默认使用 Dacey，中文和中英混排默认使用甜美桃子 2.0。中英文音色可分别试听，语速可调至 0.5 至 2 倍。
 - **桌面集成**。支持跟随系统深浅色、开机自启和单实例运行。Mac 和 Ubuntu 可自定义划词快捷键，Ubuntu 保留中键粘贴。
@@ -32,25 +32,25 @@
 ### Windows
 
 1. 升级前先从系统托盘退出旧版本。
-2. 双击 `fanyi_setup_1.2.0.exe`，按向导安装。可选创建桌面快捷方式和开机自启。
+2. 双击 `shiyu_setup_1.3.0.exe`，按向导安装。可选创建桌面快捷方式和开机自启。
 3. 启动应用，在任务栏右下角的系统托盘中找到图标。右键打开“设置”或“手动翻译”。
 
 ### macOS
 
 1. 打开苹果菜单中的“关于本机”。芯片为 Apple M 系列时下载 arm64，处理器为 Intel 时下载 x86_64。
-2. 双击 DMG，把 Fanyi 拖进“应用程序”。推出镜像后，从“应用程序”启动。
+2. 双击 DMG，把“拾语 Shiyu.app”拖进“应用程序”。推出镜像后，从“应用程序”启动。
 3. 本版采用本地签名，未经 Apple 公证。若系统拦截，请先核对下载来源和校验值，再到“系统设置 → 隐私与安全性”确认打开。
-4. 从菜单栏打开设置，点击“授权辅助功能和输入监控”。按提示允许 Fanyi 并重新启动。暂不授权也可以手动翻译和朗读。
+4. 从菜单栏打开设置，点击“授权辅助功能和输入监控”。按提示允许拾语 Shiyu 并重新启动。暂不授权也可以手动翻译和朗读。
 
 ### Ubuntu
 
 适用于 GNOME 46 和 50，支持 Wayland。先在下载目录打开终端，安装应用和随包提供的 GNOME Shell 扩展。
 
 ```bash
-sudo apt install ./fanyi_1.2.0_amd64.deb
+sudo apt install ./shiyu_1.3.0_amd64.deb
 ```
 
-安装后注销并重新登录 GNOME。启动 Fanyi，在设置里点击“启用 GNOME 扩展”，也可以运行以下命令。
+安装后注销并重新登录 GNOME。启动拾语 Shiyu，在设置里点击“启用 GNOME 扩展”，也可以运行以下命令。
 
 ```bash
 gnome-extensions enable fanyi@caojiafeng76.github.io
@@ -98,3 +98,7 @@ python main.py
 ```
 
 仅启动 Python 入口不会安装 GNOME 扩展，Mac 登录项需要打包后的应用。详见[开发指南](CLAUDE.md)和[验收清单](docs/verification.md)。
+
+## 图标授权
+
+应用图标改编自 [Pictogrammers Translate Variant](https://pictogrammers.com/library/mdi/icon/translate-variant/)，见[授权声明](assets/NOTICE.txt)和 [Apache 2.0 许可证](assets/Apache-2.0.txt)。

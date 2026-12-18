@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from core.brand import DISPLAY_NAME
 import sys
 from desktop.paths import autostart_file
 
@@ -13,7 +14,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-_APP_NAME = "fanyi-app"
+_APP_NAME = "Shiyu"
 
 
 def _launch_command() -> str:
@@ -78,7 +79,7 @@ def set_autostart(enabled: bool) -> bool:
                 cmd = _launch_command().replace("%", "%%")
                 file.write_text(
                     f"""[Desktop Entry]
-Name=Fanyi
+Name={DISPLAY_NAME}
 Type=Application
 Exec={cmd}
 Terminal=false

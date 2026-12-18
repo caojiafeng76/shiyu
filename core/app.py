@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from core.brand import DISPLAY_NAME
 from functools import partial
 
 from PyQt6.QtCore import QObject, QPoint, QTimer, pyqtSignal
@@ -68,7 +69,7 @@ class TranslatorApp(QObject):
         self._hook = create_hook(self)
         self._has_tray = self._tray.isSystemTrayAvailable()
         if not self._has_tray:
-            menu = QPushButton("Fanyi 菜单 · 设置和退出", self._manual_window)
+            menu = QPushButton(f"{DISPLAY_NAME} 菜单 · 设置和退出", self._manual_window)
             menu.setMenu(self._tray.contextMenu())
             self._manual_window.layout().addWidget(menu)
             self._manual_window.installEventFilter(self)

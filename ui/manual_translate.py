@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from core.brand import DISPLAY_NAME
 
 from PyQt6.QtCore import QEvent, QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QHideEvent
@@ -13,6 +14,7 @@ from PyQt6.QtWidgets import (
 
 from ui.manual_translate_style import apply_manual_translate_style, repolish
 from ui.manual_translate_view import ManualTranslateUi, build_manual_translate_ui
+from ui.glass import action_icon, paint_canvas
 from ui.theme import DARK, Theme
 
 logger = logging.getLogger(__name__)
@@ -32,7 +34,7 @@ class ManualTranslateWindow(QWidget):
         self._model = ""
         self._result_text = ""
 
-        self.setWindowTitle("手动翻译")
+        self.setWindowTitle(f"{DISPLAY_NAME} · 手动翻译")
         self.setMinimumSize(480, 380)
         self.resize(560, 460)
         self.setObjectName("manualWindow")
@@ -65,7 +67,14 @@ class ManualTranslateWindow(QWidget):
         self._translate_button.clicked.connect(self._request_translate)
         self._copy_button.clicked.connect(self._copy_result)
 
+    def paintEvent(self, event):
+        paint_canvas(self, self._theme)
+
     def _apply_style(self) -> None:
+        for panel in (self._ui.input_surface, self._ui.hero_page, self._ui.result_page):
+            panel.set_theme(self._theme)
+        self._copy_button.setIcon(action_icon("copy", self._theme.accent))
+        self.update()
         apply_manual_translate_style(self, self._font_size, self._theme)
 
     def _refresh_style(self) -> None:
@@ -78,6 +87,11 @@ class ManualTranslateWindow(QWidget):
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
         """拦截输入框的 Ctrl+Enter 快捷键。"""
+        if watched is self._input and event.type() in (
+            QEvent.Type.FocusIn,
+            QEvent.Type.FocusOut,
+        ):
+            self._ui.input_surface.update()
         if watched is self._input and event.type() == QEvent.Type.KeyPress:
             key_event = event
             if (
@@ -167,8 +181,6 @@ class ManualTranslateWindow(QWidget):
         self._theme = theme
         self._apply_style()
         self._refresh_style()
-        self._ui.input_surface.set_theme(theme)
-        self._ui.wave.set_theme(theme)
 
     # ---- 内部操作 ----
 

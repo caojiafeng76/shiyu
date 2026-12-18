@@ -1,0 +1,4 @@
+Shiyu artwork based on Material Design Icons, translate-variant by Pictogrammers.
+https://pictogrammers.com/library/mdi/icon/translate-variant/
+Licensed under Apache License 2.0. See Apache-2.0.txt.
+Modified for Shiyu: color separation, gradients, highlights and desktop formats.

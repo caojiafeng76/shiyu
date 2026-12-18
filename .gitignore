@@ -14,8 +14,9 @@ build/
 build-*/
 dist/
 dist-*/
-# 忽略临时 spec 文件，保留 fanyi.spec（纳入版本控制）
+# 忽略临时 spec 文件，保留 shiyu.spec（纳入版本控制）
 fanyi-*.spec
+shiyu-*.spec
 
 # 测试覆盖率
 .coverage
