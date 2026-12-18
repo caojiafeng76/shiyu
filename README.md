@@ -4,20 +4,20 @@
 
 拾语是一款支持 Windows、macOS 和 Ubuntu 的桌面翻译与朗读工具。阅读英文文档时，选中一句话，触发快捷键或长按中键，就能在鼠标旁查看译文。点一下原文或译文的朗读按钮，就能听到对应的发音。
 
-[下载安装包](https://github.com/caojiafeng76/shiyu/releases/tag/v1.2.0) · [首次设置](#首次设置) · [安装与权限详解](docs/installation.md) · [更新记录](CHANGELOG.md)
+[GitHub 下载](https://github.com/caojiafeng76/shiyu/releases/tag/v1.2.0) · [Gitee 下载](https://gitee.com/caojiafeng/shiyu/releases/tag/v1.2.0) · [首次设置](#首次设置) · [安装与权限详解](docs/installation.md) · [更新记录](CHANGELOG.md)
 
 ## 下载 1.2.0
 
 本版安装包、应用菜单和系统权限列表仍使用 **Fanyi** 或 **fanyi-app**。安装后请按这个名称查找应用。下载对应系统的安装包即可，无需安装 Python。
 
-| 系统 | 下载安装包 | 默认划词操作 |
-| --- | --- | --- |
-| Windows 10 / 11 | [Windows EXE](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/fanyi_setup_1.2.0.exe) | 长按鼠标中键 0.5 秒 |
-| macOS 13+，Apple M 系列 | [Apple Silicon DMG](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/Fanyi-1.2.0-arm64.dmg) | Control + Option + Y，或长按中键 |
-| macOS 13+，Intel | [Intel DMG](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/Fanyi-1.2.0-x86_64.dmg) | Control + Option + Y，或长按中键 |
-| Ubuntu 24.04 / 26.04，x86_64，GNOME | [Ubuntu DEB](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/fanyi_1.2.0_amd64.deb) | Ctrl + Alt + Y |
+| 系统 | GitHub | Gitee | 默认划词操作 |
+| --- | --- | --- | --- |
+| Windows 10 / 11 | [Windows EXE](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/fanyi_setup_1.2.0.exe) | [Windows EXE](https://gitee.com/caojiafeng/shiyu/releases/download/v1.2.0/fanyi_setup_1.2.0.exe) | 长按鼠标中键 0.5 秒 |
+| macOS 13+，Apple M 系列 | [Apple Silicon DMG](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/Fanyi-1.2.0-arm64.dmg) | [Apple Silicon DMG](https://gitee.com/caojiafeng/shiyu/releases/download/v1.2.0/Fanyi-1.2.0-arm64.dmg) | Control + Option + Y，或长按中键 |
+| macOS 13+，Intel | [Intel DMG](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/Fanyi-1.2.0-x86_64.dmg) | [Intel DMG](https://gitee.com/caojiafeng/shiyu/releases/download/v1.2.0/Fanyi-1.2.0-x86_64.dmg) | Control + Option + Y，或长按中键 |
+| Ubuntu 24.04 / 26.04，x86_64，GNOME | [Ubuntu DEB](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/fanyi_1.2.0_amd64.deb) | [Ubuntu DEB](https://gitee.com/caojiafeng/shiyu/releases/download/v1.2.0/fanyi_1.2.0_amd64.deb) | Ctrl + Alt + Y |
 
-[下载 SHA-256 校验清单](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/SHA256SUMS)。Release 里的 Source code 是源码压缩包。
+[下载 SHA-256 校验清单](https://github.com/caojiafeng76/shiyu/releases/download/v1.2.0/SHA256SUMS) · [Gitee 校验清单](https://gitee.com/caojiafeng/shiyu/releases/download/v1.2.0/SHA256SUMS)。Release 里的 Source code 是源码压缩包。
 
 ## 主要功能
 
@@ -81,6 +81,8 @@ gnome-extensions info fanyi@caojiafeng76.github.io
 **能翻译却无法朗读？** 请检查火山引擎语音密钥、语音合成 2.0 服务、音色权限和剩余额度，再确认系统默认输出设备。可先在设置里分别试听中文和英文。
 
 ## 从源码运行
+
+[GitHub 仓库](https://github.com/caojiafeng76/shiyu) · [Gitee 仓库](https://gitee.com/caojiafeng/shiyu)
 
 推荐 Python 3.12。在项目根目录创建虚拟环境。
 
