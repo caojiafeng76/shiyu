@@ -6,6 +6,10 @@
 
 [GitHub 下载](https://github.com/caojiafeng76/shiyu/releases/tag/v1.3.0) · [Gitee 下载](https://gitee.com/caojiafeng/shiyu/releases/tag/v1.3.0) · [首次设置](#首次设置) · [安装与权限详解](docs/installation.md) · [更新记录](CHANGELOG.md)
 
+[![点击观看拾语宣传片《划词即译，听见世界》](promo/output/shiyu-cover.png)](https://gitee.com/caojiafeng/shiyu/raw/main/promo/output/shiyu-web.mp4)
+
+[▶ 观看 30 秒宣传片](https://gitee.com/caojiafeng/shiyu/raw/main/promo/output/shiyu-web.mp4) · [下载 1080p 原片（MP4，20.6 MB）](https://raw.githubusercontent.com/caojiafeng76/shiyu/main/promo/output/shiyu-promo.mp4)
+
 ## 下载 1.3.0
 
 新版采用冰蓝与青绿的磨砂玻璃界面，手动翻译、划词浮窗和设置随系统切换深浅色。应用和安装包已统一改名为 **拾语 Shiyu**。从旧版 Fanyi 升级前请先退出应用，保留原有配置，详见[升级指南](docs/installation.md)。
