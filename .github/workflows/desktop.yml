@@ -1,0 +1,91 @@
+name: Desktop packages
+on:
+  push:
+    branches: [main, codex/fanyi-macos-ubuntu]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15, macos-15-intel, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libglib2.0-bin
+          node --input-type=module --check < gnome/extension.js
+      - run: python -m pip install -r requirements-dev.txt
+      - run: ruff check . && ruff format --check .
+        shell: bash
+      - run: python -m pytest tests -q
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:Path += ";C:\Program Files (x86)\NSIS"
+          if (!(Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis -y }
+          ./scripts/build_installer.ps1
+          $v = (Get-Content VERSION).Trim()
+          $setup = Get-Item "dist/fanyi_setup_$v.exe"
+          if ($setup.VersionInfo.ProductVersion -ne "$v.0") { throw 'Wrong installer version' }
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw 'Installer failed' }
+          $exe = Get-Item "$env:ProgramFiles/fanyi-app/fanyi.exe"
+          $process = Start-Process -FilePath $exe.FullName -ArgumentList '--smoke-test' -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw 'Startup failed' }
+      - if: runner.os != 'Windows'
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then export QT_QPA_PLATFORM=cocoa; fi
+          python scripts/package.py
+      - run: python scripts/checksum.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: fanyi-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            dist/fanyi_setup_*.exe
+            dist/*.deb
+            dist/*.dmg
+            dist/*.sha256
+
+  install:
+    needs: package
+    if: always() && !cancelled()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: fanyi-ubuntu-24.04
+      - name: Install and check desktop
+        run: |
+          sha256sum -c *.sha256
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y ./fanyi_*.deb gnome-shell gnome-keyring dbus-x11 libgl1-mesa-dri xwayland
+          test "$(dpkg-query -W -f='${Version}' fanyi-app)" = "$(cat VERSION)"
+          QT_QPA_PLATFORM=offscreen dbus-run-session -- fanyi-app --smoke-test
+          dbus-run-session -- bash scripts/check-shell.sh

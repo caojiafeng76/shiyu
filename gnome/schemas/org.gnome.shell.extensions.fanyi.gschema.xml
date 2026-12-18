@@ -1,0 +1,8 @@
+<schemalist>
+  <schema id="org.gnome.shell.extensions.fanyi" path="/org/gnome/shell/extensions/fanyi/">
+    <key name="fanyi-translate-selection" type="as">
+      <default>['&lt;Ctrl&gt;&lt;Alt&gt;y']</default>
+      <summary>Translate the primary selection</summary>
+    </key>
+  </schema>
+</schemalist>

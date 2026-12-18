@@ -1,0 +1,8 @@
+{
+  "uuid": "fanyi@caojiafeng76.github.io",
+  "name": "Fanyi",
+  "description": "按快捷键翻译选区，使用本机 Fanyi 翻译和朗读。",
+  "shell-version": ["46", "50"],
+  "settings-schema": "org.gnome.shell.extensions.fanyi",
+  "version": 1
+}

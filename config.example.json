@@ -1,0 +1,22 @@
+{
+  "api_key": "",
+  "model": "deepseek-chat",
+  "target_language": "简体中文",
+  "speech": {
+    "key_dpapi": "",
+    "voice_zh": "zh_female_tianmeitaozi_uranus_bigtts",
+    "voice_en": "en_female_dacey_uranus_bigtts",
+    "rate": "+0%"
+  },
+  "popup": {
+    "width": 380,
+    "font_size": 14,
+    "opacity": 0.95,
+    "auto_close_seconds": 8
+  },
+  "hook": {
+    "shortcut": "Ctrl+Alt+Y",
+    "long_press_ms": 500
+  },
+  "autostart": false
+}
