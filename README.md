@@ -2,6 +2,8 @@
 
 **划词即译，听见世界。**
 
+Windows x64 已更新至 Rust 2.0.5，安装包约 766 KiB。[查看界面、构建方法和升级说明](docs/windows-rust.md)。
+
 拾语是一款支持 Windows、macOS 和 Ubuntu 的桌面翻译与朗读工具。阅读英文文档时，选中一句话，触发快捷键或长按中键，就能在鼠标旁查看译文。点一下原文或译文的朗读按钮，就能听到对应的发音。
 
 [GitHub 下载](https://github.com/caojiafeng76/shiyu/releases/tag/v1.3.0) · [Gitee 下载](https://gitee.com/caojiafeng/shiyu/releases/tag/v1.3.0) · [首次设置](#首次设置) · [安装与权限详解](docs/installation.md) · [更新记录](CHANGELOG.md)
@@ -10,13 +12,13 @@
 
 [▶ 观看 30 秒宣传片](https://gitee.com/caojiafeng/shiyu/raw/main/promo/output/shiyu-web.mp4) · [下载 1080p 原片（MP4，20.6 MB）](https://raw.githubusercontent.com/caojiafeng76/shiyu/main/promo/output/shiyu-promo.mp4)
 
-## 下载 1.3.0
+## 下载 Windows 2.0.5、macOS 和 Ubuntu 1.3.0
 
 新版采用冰蓝与青绿的磨砂玻璃界面，手动翻译、划词浮窗和设置随系统切换深浅色。应用和安装包已统一改名为 **拾语 Shiyu**。从旧版 Fanyi 升级前请先退出应用，保留原有配置，详见[升级指南](docs/installation.md)。
 
 | 系统 | GitHub | Gitee | 默认划词操作 |
 | --- | --- | --- | --- |
-| Windows 10 / 11 | [Windows EXE](https://github.com/caojiafeng76/shiyu/releases/download/v1.3.0/shiyu_setup_1.3.0.exe) | [Windows EXE](https://gitee.com/caojiafeng/shiyu/releases/download/v1.3.0/shiyu_setup_1.3.0.exe) | 长按鼠标中键 0.5 秒 |
+| Windows 10 / 11 x64 | [Windows EXE](https://github.com/caojiafeng76/shiyu/releases/download/v1.3.0/shiyu_setup_2.0.5.exe) | [Windows EXE](https://gitee.com/caojiafeng/shiyu/releases/download/v1.3.0/shiyu_setup_2.0.5.exe) | 长按鼠标中键 0.5 秒 |
 | macOS 13+，Apple M 系列 | [Apple Silicon DMG](https://github.com/caojiafeng76/shiyu/releases/download/v1.3.0/shiyu-1.3.0-arm64.dmg) | [Apple Silicon DMG](https://gitee.com/caojiafeng/shiyu/releases/download/v1.3.0/shiyu-1.3.0-arm64.dmg) | Control + Option + Y，或长按中键 |
 | macOS 13+，Intel | [Intel DMG](https://github.com/caojiafeng76/shiyu/releases/download/v1.3.0/shiyu-1.3.0-x86_64.dmg) | [Intel DMG](https://gitee.com/caojiafeng/shiyu/releases/download/v1.3.0/shiyu-1.3.0-x86_64.dmg) | Control + Option + Y，或长按中键 |
 | Ubuntu 24.04 / 26.04，x86_64，GNOME | [Ubuntu DEB](https://github.com/caojiafeng76/shiyu/releases/download/v1.3.0/shiyu_1.3.0_amd64.deb) | [Ubuntu DEB](https://gitee.com/caojiafeng/shiyu/releases/download/v1.3.0/shiyu_1.3.0_amd64.deb) | Ctrl + Alt + Y |
@@ -36,7 +38,7 @@
 ### Windows
 
 1. 升级前先从系统托盘退出旧版本。
-2. 双击 `shiyu_setup_1.3.0.exe`，按向导安装。可选创建桌面快捷方式和开机自启。
+2. 双击 `shiyu_setup_2.0.5.exe`，按向导安装。可选创建桌面快捷方式和开机自启。
 3. 启动应用，在任务栏右下角的系统托盘中找到图标。右键打开“设置”或“手动翻译”。
 
 ### macOS
@@ -88,7 +90,7 @@ gnome-extensions info fanyi@caojiafeng76.github.io
 
 [GitHub 仓库](https://github.com/caojiafeng76/shiyu) · [Gitee 仓库](https://gitee.com/caojiafeng/shiyu)
 
-推荐 Python 3.12。在项目根目录创建虚拟环境。
+Windows 2.0.5 请按 [Rust 构建说明](docs/windows-rust.md)运行。以下步骤适用于 macOS、Ubuntu 和旧版 Windows 的 Python 工程，推荐 Python 3.12。在项目根目录创建虚拟环境。
 
 ```sh
 python -m venv .venv

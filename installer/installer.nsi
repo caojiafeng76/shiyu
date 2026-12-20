@@ -52,7 +52,8 @@ VIAddVersionKey "LegalCopyright" ""
 !define MUI_ICON "..\assets\icon.ico"
 !define MUI_UNICON "..\assets\icon.ico"
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION LaunchShiyu
 !define MUI_FINISHPAGE_RUN_TEXT "运行 ${APP_NAME}"
 
 ; ---------------------------------------------------------------------------
@@ -79,11 +80,30 @@ Page custom PageInstallOptions PageInstallOptionsLeave
 ; ---------------------------------------------------------------------------
 ; 安装前检查: 提示关闭运行中的实例
 ; ---------------------------------------------------------------------------
+; 从桌面 Shell 启动，避免直接继承安装器的管理员权限。
+Function LaunchShiyu
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\${APP_EXE}"'
+FunctionEnd
+
 Var desktopEnabled
 Var autoEnabled
 Var previousDir
 
+!macro CheckRunning
+  System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "Global\fanyi-app-single-instance-mutex") p.r0'
+  ${If} $0 != 0
+    System::Call 'kernel32::CloseHandle(p r0)'
+    MessageBox MB_OK|MB_ICONEXCLAMATION "请先退出正在运行的拾语或旧版 Fanyi，再继续。" /SD IDOK
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
+!macroend
+
 Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_OK "需要 64 位 Windows。" /SD IDOK
+    Abort
+  ${EndIf}
   ReadRegStr $previousDir HKLM "${UNINSTALL_KEY}" "InstallLocation"
   SetShellVarContext all
   IfFileExists "$DESKTOP\fanyi-app.lnk" 0 +2
@@ -96,17 +116,11 @@ Function .onInit
   ${OrIf} $1 != ""
     StrCpy $autoEnabled 1
   ${EndIf}
-  ; 复用新旧程序共同的单实例锁。
-  System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "Global\fanyi-app-single-instance-mutex") p.r0'
-  ${If} $0 != 0
-    System::Call 'kernel32::CloseHandle(p r0)'
-    MessageBox MB_OK|MB_ICONEXCLAMATION "请先退出正在运行的拾语或旧版 Fanyi，再重新安装。" /SD IDOK
-    Abort
-  ${EndIf}
+  !insertmacro CheckRunning
 FunctionEnd
 
 ; ---------------------------------------------------------------------------
-; 安装选项页（静默安装时自动跳过，两个选项均为关）
+; 安装选项页（静默升级时继承原有选项）
 ; ---------------------------------------------------------------------------
 Var cbDesktop
 Var cbAutoStart
@@ -149,23 +163,69 @@ Section "${APP_NAME} (必需)" SecMain
   SetShellVarContext all
   SetOutPath "$INSTDIR"
 
-  ; 主程序
-  File "/oname=${APP_EXE}" "${BUILD_DIR}\${APP_EXE}"
-
-  ; 配置模板（始终更新）
-  File "/oname=config.example.json" "..\config.example.json"
-
-  ; 首次安装时生成 config.json，已有则绝不覆盖
-  SetOverwrite off
-  File "/oname=config.json" "..\config.example.json"
-  SetOverwrite on
-
-  ; 卸载程序
-  WriteUninstaller "$INSTDIR\uninstall.exe"
-
-  File "..\assets\NOTICE.txt"
-  File "..\assets\Apache-2.0.txt"
-
+  !insertmacro CheckRunning
+  ; 上次在提交前中断的升级，仅恢复本安装器创建的备份。
+  StrCpy $9 "$INSTDIR\.shiyu-upgrade"
+  IfFileExists "$9\pending" restore stage
+  restore:
+    ClearErrors
+    IfFileExists "$9\shiyu.exe.bak" 0 +3
+      Delete "$INSTDIR\shiyu.exe"
+      Rename "$9\shiyu.exe.bak" "$INSTDIR\shiyu.exe"
+    IfFileExists "$9\uninstall.exe.bak" 0 +3
+      Delete "$INSTDIR\uninstall.exe"
+      Rename "$9\uninstall.exe.bak" "$INSTDIR\uninstall.exe"
+    IfErrors failed
+    Delete "$9\pending"
+  stage:
+    CreateDirectory "$9"
+    ClearErrors
+    SetOverwrite on
+    File "/oname=.shiyu-upgrade\shiyu.exe" "${BUILD_DIR}\shiyu.exe"
+    WriteUninstaller "$9\uninstall.exe"
+    GetDLLVersion "$9\shiyu.exe" $0 $1
+    IfErrors failed
+    !getdllversion /Packed "${BUILD_DIR}\shiyu.exe" expected_
+    IntCmp $0 ${expected_HIGH} 0 failed failed
+    IntCmp $1 ${expected_LOW} 0 failed failed
+    File "/oname=config.example.json" "..\config.example.json"
+    File "..\assets\NOTICE.txt"
+    File "..\assets\Apache-2.0.txt"
+    IfFileExists "$INSTDIR\config.json" +2 0
+      File "/oname=config.json" "..\config.example.json"
+    IfErrors failed
+    Delete "$9\shiyu.exe.bak"
+    Delete "$9\uninstall.exe.bak"
+    ClearErrors
+    FileOpen $0 "$9\pending" w
+    IfErrors failed
+    FileClose $0
+    IfFileExists "$INSTDIR\shiyu.exe" 0 +2
+      Rename "$INSTDIR\shiyu.exe" "$9\shiyu.exe.bak"
+    IfErrors rollback
+    IfFileExists "$INSTDIR\uninstall.exe" 0 +2
+      Rename "$INSTDIR\uninstall.exe" "$9\uninstall.exe.bak"
+    IfErrors rollback
+    Rename "$9\shiyu.exe" "$INSTDIR\shiyu.exe"
+    IfErrors rollback
+    Rename "$9\uninstall.exe" "$INSTDIR\uninstall.exe"
+    IfErrors rollback
+    Delete "$9\pending"
+    Delete "$9\shiyu.exe.bak"
+    Delete "$9\uninstall.exe.bak"
+    RMDir "$9"
+    Goto committed
+  rollback:
+    IfFileExists "$9\shiyu.exe" +2 0
+      Delete "$INSTDIR\shiyu.exe"
+    IfFileExists "$9\shiyu.exe.bak" 0 +2
+      Rename "$9\shiyu.exe.bak" "$INSTDIR\shiyu.exe"
+    IfFileExists "$9\uninstall.exe.bak" 0 +2
+      Rename "$9\uninstall.exe.bak" "$INSTDIR\uninstall.exe"
+  failed:
+    SetErrorLevel 3
+    Abort "无法更新程序文件。请检查空间和文件占用后重新安装。"
+  committed:
   ; 仅替换登记过的旧程序，不动配置和其他文件。
   ${If} $previousDir != ""
   ${AndIf} $previousDir == $INSTDIR
@@ -243,12 +303,10 @@ SectionEnd
 Section "Uninstall"
   SetShellVarContext all
 
+  !insertmacro CheckRunning
   ; 清除自启（无论安装时是否勾选）
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_KEY}"
 
-  ; 结束运行中的进程
-  nsExec::ExecToLog 'taskkill /IM ${APP_EXE} /F /T'
-  Sleep 500
 
   Delete "$INSTDIR\NOTICE.txt"
   Delete "$INSTDIR\Apache-2.0.txt"
@@ -258,7 +316,7 @@ Section "Uninstall"
 
   ; 询问是否删除用户配置（含 API Key）；静默卸载时保留
   ${IfNot} ${Silent}
-    MessageBox MB_YESNO|MB_ICONQUESTION \
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 \
       "是否同时删除安装目录和当前用户的配置文件 config.json（含 API Key）？" \
       IDNO keep_config
     Delete "$INSTDIR\config.json"

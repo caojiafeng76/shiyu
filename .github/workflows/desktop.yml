@@ -41,8 +41,19 @@ jobs:
         run: |
           $env:Path += ";C:\Program Files (x86)\NSIS"
           if (!(Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis -y }
+          cargo fmt --manifest-path windows-rust/Cargo.toml --check
+          if ($LASTEXITCODE) { throw 'Format check failed' }
+          cargo clippy --manifest-path windows-rust/Cargo.toml --locked --all-targets -- -D warnings
+          if ($LASTEXITCODE) { throw 'Clippy failed' }
+          $env:SHIYU_TEST_DESKTOP = '1'
+          cargo test --manifest-path windows-rust/Cargo.toml --locked
+          if ($LASTEXITCODE) { throw 'Rust tests failed' }
+          python -m scripts.test_windows_config
+          if ($LASTEXITCODE) { throw 'DPAPI interop failed' }
           ./scripts/build_installer.ps1
-          $v = (Get-Content VERSION).Trim()
+          $v = (cargo metadata --manifest-path windows-rust/Cargo.toml --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          ./scripts/test_windows_installer.ps1 -BuildDir "dist/windows-rust/$v"
+          Copy-Item "dist/windows-rust/$v/shiyu_setup_$v.exe*" dist/
           $setup = Get-Item "dist/shiyu_setup_$v.exe"
           if ($setup.VersionInfo.ProductVersion -ne "$v.0") { throw 'Wrong installer version' }
           $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
@@ -54,7 +65,10 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = macOS ]; then export QT_QPA_PLATFORM=cocoa; fi
           python scripts/package.py
-      - run: python scripts/checksum.py
+      - if: runner.os != 'Windows'
+        run: python scripts/checksum.py
+      - if: runner.os == 'Windows'
+        run: python scripts/checksum.py --windows --check
       - uses: actions/upload-artifact@v6
         with:
           name: shiyu-${{ matrix.os }}
@@ -114,15 +128,23 @@ jobs:
   upgrade-windows:
     needs: package
     if: always() && !cancelled()
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '1.2.0'
+            sha: 0f808f799d86ab61979ac59aeb74c41187c9eabc
+          - version: '1.3.0'
+            sha: c91af992c797fb5143ca042401495b45eaf48fb8
     runs-on: windows-2022
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/download-artifact@v7
         with:
           name: shiyu-windows-2022
       - uses: actions/checkout@v6
         with:
-          ref: 0f808f799d86ab61979ac59aeb74c41187c9eabc
+          ref: ${{ matrix.sha }}
           persist-credentials: false
           path: old
       - uses: actions/setup-python@v6
@@ -146,15 +168,42 @@ jobs:
             $process = Start-Process -FilePath $path -ArgumentList $argument -WindowStyle Hidden -Wait -PassThru
             if ($process.ExitCode -ne 0) { throw "Failed $path" }
           }
-          Invoke-CheckedProcess "$pwd/old/dist/fanyi_setup_1.2.0.exe" '/S'
-          $dir = "$env:ProgramFiles\fanyi-app"
+          $setup = Get-Item shiyu_setup_*.exe
+          $hash = (Get-Content "$($setup.FullName).sha256").Split(' ')[0]
+          if ($hash -ne (Get-FileHash $setup.FullName).Hash) { throw 'Invalid installer digest' }
+          $modern = '${{ matrix.version }}' -eq '1.3.0'
+          $base = if ($modern) { 'shiyu' } else { 'fanyi' }
+          $folder = if ($modern) { 'Shiyu' } else { 'fanyi-app' }
+          $name = if ($modern) { '拾语 Shiyu' } else { 'fanyi-app' }
+          $old = "$pwd/old/dist/${base}_setup_${{ matrix.version }}.exe"
+          Invoke-CheckedProcess $old '/S'
+          $dir = "$env:ProgramFiles\$folder"
           $config = "$dir\config.json"
           Set-Content $config '{"popup":{"width":420}}'
           $hash = (Get-FileHash $config).Hash
+          $user = "$env:LOCALAPPDATA\fanyi-app"
+          New-Item -ItemType Directory -Force $user | Out-Null
+          Set-Content "$user\config.json" '{"popup":{"width":512},"extra":"retain"}'
+          $userHash = (Get-FileHash "$user\config.json").Hash
           $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
-          Copy-Item "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\fanyi-app\fanyi-app.lnk" "$desktop\fanyi-app.lnk"
-          Invoke-CheckedProcess (Get-Item shiyu_setup_*.exe).FullName '/S'
-          if ((Get-FileHash $config).Hash -ne $hash) { throw 'Config overwritten' }
+          Copy-Item "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\$name\$name.lnk" "$desktop\$name.lnk"
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          Set-ItemProperty $run $folder ('"' + "$dir\$base.exe" + '"')
+          $mutex = [Threading.Mutex]::new($false, 'Global\fanyi-app-single-instance-mutex')
+          try {
+            $p = Start-Process $setup.FullName -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+            if ($p.ExitCode -eq 0) { throw 'Upgrade should be blocked' }
+          } finally { $mutex.Dispose() }
+          Invoke-CheckedProcess $setup.FullName '/S'
+          if ((Get-FileHash $config).Hash -ne $hash -or (Get-FileHash "$user\config.json").Hash -ne $userHash) { throw 'Config overwritten' }
           if ((Test-Path "$dir\fanyi.exe") -or (Test-Path "$desktop\fanyi-app.lnk")) { throw 'Legacy entries remain' }
           if (!(Test-Path "$desktop\拾语 Shiyu.lnk")) { throw 'Missing shortcut' }
+          if ((Get-ItemPropertyValue $run Shiyu) -ne ('"' + "$dir\shiyu.exe" + '"')) { throw 'Autostart lost' }
           Invoke-CheckedProcess "$dir\shiyu.exe" '--smoke-test'
+          if ($modern) {
+            Invoke-CheckedProcess $old '/S'
+            Invoke-CheckedProcess "$dir\shiyu.exe" '--smoke-test'
+            Invoke-CheckedProcess $setup.FullName '/S'
+          }
+          Invoke-CheckedProcess "$dir\uninstall.exe" '/S'
+          if ((Test-Path "$dir\shiyu.exe") -or (Get-FileHash "$user\config.json").Hash -ne $userHash -or (Get-FileHash $config).Hash -ne $hash) { throw 'Uninstall regression' }

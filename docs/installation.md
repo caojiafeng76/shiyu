@@ -1,14 +1,15 @@
-# 拾语 Shiyu 1.3.0 安装与升级
+# 拾语 Shiyu 安装与升级
 
 安装包仅供自用。可对照同批次的 SHA256SUMS 验证下载。Windows 使用 `Get-FileHash 文件名 -Algorithm SHA256`，Mac 使用 `shasum -a 256 文件名`，Ubuntu 使用 `sha256sum 文件名`。
 
-## Windows 10 和 11
+## Windows 10 和 11 x64 · 2.0.5
 
-先从托盘退出旧版，再运行 `shiyu_setup_1.3.0.exe`。首次安装默认放在 `Program Files\Shiyu`。从 1.1.0 或 1.2.0 覆盖安装时沿用向导识别的原目录，安装后从开始菜单查找“拾语 Shiyu”。安装向导可创建桌面快捷方式和开机自启动项。静默安装用 `.\shiyu_setup_1.3.0.exe /S`。覆盖安装保留用户配置。卸载可通过 Windows 设置中的“应用”完成。
+先从托盘退出旧版，再运行 `shiyu_setup_2.0.5.exe`。首次安装默认放在 `Program Files\Shiyu`。从旧版本覆盖安装时沿用向导识别的原目录，安装后从开始菜单查找“拾语 Shiyu”。安装向导可创建桌面快捷方式和开机自启动项。静默安装用 `.\shiyu_setup_2.0.5.exe /S`。覆盖安装保留用户配置。卸载可通过 Windows 设置中的“应用”完成。
 
 - 安装到 Program Files 时，优先读取 `%LOCALAPPDATA%\fanyi-app\config.json`，没有该文件时继承安装目录旧配置。便携版和源码版从程序目录读取。
-- Windows 继续使用 DPAPI 保护豆包密钥。DeepSeek 密钥沿用原配置格式，请保护整个配置文件。日志在 `%LOCALAPPDATA%\fanyi-app\fanyi-app.log`。
-- 中键调用模拟复制，随后恢复剪贴板文本。管理员窗口、游戏或安全软件可能限制划词。
+- Windows 继续使用 DPAPI 保护豆包密钥。DeepSeek 密钥沿用原配置格式，请保护整个配置文件。
+- 划词直接读取选区，不模拟复制，不覆盖剪贴板。应用未提供选区或权限不足时，请使用手动翻译。
+- 长按中键期间会屏蔽滚动。需要用中键拖动画布时，可在托盘菜单取消勾选“启用划词翻译”。[更多升级和回退说明](windows-rust.md)。
 
 ## macOS 13 及以上
 

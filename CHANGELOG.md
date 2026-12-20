@@ -2,6 +2,12 @@
 
 本文件记录项目的所有重要变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [2.0.5] - 2026-12-20（仅 Windows x64）
+
+- 使用 Rust 和 Win32 重写 Windows 版，沿用旧版安装路径和用户配置。macOS 和 Ubuntu 继续使用 1.3.0。
+- 修复托盘右键菜单、图标背景和长按中键时的页面滚动。取词不模拟复制，读不到选区时可用手动翻译。
+- 划词浮窗分别判断原文与译文的朗读音色，改善短英文和特殊标点的识别，播放时显示音色名称。
+
 ## [1.3.0] - 2026-12-18
 
 - 应用与安装包统一使用拾语 Shiyu 品牌，更新 Windows、macOS、Ubuntu 和 GNOME 顶栏图标。
