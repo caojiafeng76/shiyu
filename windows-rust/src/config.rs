@@ -20,9 +20,49 @@ pub const EN: [(&str, &str); 3] = [
 pub const RATES: [&str; 6] = ["-50%", "-25%", "+0%", "+25%", "+50%", "+100%"];
 pub const LANGS: [&str; 5] = ["简体中文", "繁體中文", "English", "日本語", "한국어"];
 pub const MODELS: [&str; 2] = ["deepseek-chat", "deepseek-reasoner"];
+pub const OPENAI_DEFAULT: &str = "gpt-6-luna";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Provider {
+    DeepSeek,
+    OpenAI,
+}
+impl Provider {
+    pub fn selected(cfg: &Value) -> Self {
+        match string(cfg, "/translation_provider") {
+            "openai" => Self::OpenAI,
+            _ => Self::DeepSeek,
+        }
+    }
+    pub fn check_key(self, cfg: &Value) -> Result<(), &'static str> {
+        match self {
+            Self::OpenAI if string(cfg, "/openai/key_dpapi").trim().is_empty() => {
+                Err("请在设置中填写 OpenAI API Key")
+            }
+            Self::DeepSeek if string(cfg, "/api_key").trim().is_empty() => {
+                Err("请在设置中填写 DeepSeek API Key")
+            }
+            _ => Ok(()),
+        }
+    }
+    pub fn model(self, cfg: &Value) -> &str {
+        match self {
+            Self::OpenAI => match string(cfg, "/openai/model").trim() {
+                "" => OPENAI_DEFAULT,
+                name => name,
+            },
+            Self::DeepSeek => match string(cfg, "/model") {
+                "deepseek-chat" | "deepseek-reasoner" | "" => "deepseek-flash",
+                name => name,
+            },
+        }
+    }
+}
 pub fn defaults() -> Value {
     let mut v: Value = serde_json::from_str(include_str!("../../config.example.json")).unwrap();
     v["api_key"] = json!("");
+    v["translation_provider"] = json!("deepseek");
+    v["openai"] = json!({"model":OPENAI_DEFAULT,"key_dpapi":""});
     v
 }
 pub fn string<'a>(v: &'a Value, p: &str) -> &'a str {
@@ -58,6 +98,11 @@ pub fn read(path: &Path) -> Result<Value, String> {
     .map_err(|_| "配置损坏，原文件已保留")?;
     if !old.is_object() {
         return Err("配置格式错误".into());
+    }
+    if old.get("translation_provider").is_some()
+        && !matches!(string(&old, "/translation_provider"), "deepseek" | "openai")
+    {
+        return Err("无法识别翻译服务商，原配置已保留".into());
     }
     merge(&mut cfg, &old);
     if cfg["api_key"] == "your-deepseek-api-key-here" {
@@ -148,7 +193,7 @@ pub fn secret(token: &str, encrypt: bool) -> Result<String, String> {
             CryptUnprotectData(&input, null_mut(), null(), null(), null(), 1, &mut out)
         };
         if ok == 0 {
-            return Err("豆包密钥处理失败，请重新填写".into());
+            return Err("Windows 密钥处理失败，请重新填写".into());
         }
         let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize);
         let result = if encrypt {
@@ -280,6 +325,8 @@ mod tests {
         assert!(save(&local, &defaults(), false).is_err());
         assert_eq!(fs::read(&local).unwrap(), before);
         fs::set_permissions(&local, orig).unwrap();
+        fs::write(&local, r#"{"translation_provider":"unknown"}"#).unwrap();
+        assert!(read(&local).is_err());
         fs::write(&local, "{").unwrap();
         assert!(read(&local).is_err());
         fs::remove_file(old).unwrap();
@@ -310,12 +357,26 @@ mod tests {
         )
         .unwrap();
         let mut c = read(&file).unwrap();
+        assert!(Provider::selected(&c) == Provider::DeepSeek);
+        assert_eq!(Provider::OpenAI.model(&c), OPENAI_DEFAULT);
+        c["translation_provider"] = json!("openai");
+        c["openai"]["key_dpapi"] = json!(secret("fixture-openai", true).unwrap());
+        c["openai"]["model"] = json!("custom-text");
         assert_eq!(c["extra"], 23);
         assert_eq!(c["speech"]["rate"], "+25%");
         assert!(c["speech"]["voice"].is_null());
         c["speech"]["key_dpapi"] = json!(secret("test-token", true).unwrap());
         save(&file, &c, false).unwrap();
         let raw = fs::read_to_string(&file).unwrap();
+        assert!(!raw.contains("fixture-openai"));
+        let reloaded = read(&file).unwrap();
+        assert!(Provider::selected(&reloaded) == Provider::OpenAI);
+        assert_eq!(reloaded["api_key"], "sample");
+        assert_eq!(Provider::OpenAI.model(&reloaded), "custom-text");
+        assert_eq!(
+            secret(string(&reloaded, "/openai/key_dpapi"), false).unwrap(),
+            "fixture-openai"
+        );
         assert!(!raw.contains("test-token"));
         assert_eq!(
             secret(string(&read(&file).unwrap(), "/speech/key_dpapi"), false).unwrap(),

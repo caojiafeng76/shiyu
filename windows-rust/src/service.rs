@@ -70,12 +70,6 @@ fn client(ip: Option<Ipv4Addr>) -> Result<Client, String> {
     }
     Ok(built)
 }
-pub fn model(name: &str) -> &str {
-    match name {
-        "deepseek-chat" | "deepseek-reasoner" | "" => "deepseek-flash",
-        x => x,
-    }
-}
 fn body(cfg: &Value, text: &str) -> Result<Value, String> {
     let text = text.trim();
     if text.is_empty() {
@@ -85,8 +79,22 @@ fn body(cfg: &Value, text: &str) -> Result<Value, String> {
         return Err("文本过长，最多 5000 字".into());
     }
     let lang = string(cfg, "/target_language");
+    let provider = Provider::selected(cfg);
+    let mut body = json!({
+        "model": provider.model(cfg),
+        "stream": false,
+        "messages": [
+            {"role":"system","content":format!("你是专业翻译，将用户输入翻译成{lang}，只返回译文，不加解释、不加引号。若输入已是{lang}，则翻译成英文。")},
+            {"role":"user","content":text}
+        ]
+    });
+    if provider == Provider::OpenAI {
+        if provider.model(cfg) == OPENAI_DEFAULT {
+            body["reasoning_effort"] = json!("none");
+        }
+        return Ok(body);
+    }
     let m = string(cfg, "/model");
-    let mut body = json!({"model":model(m),"stream":false,"messages":[{"role":"system","content":format!("你是专业翻译，将用户输入翻译成{lang}，只返回译文，不加解释、不加引号。若输入已是{lang}，则翻译成英文。")},{"role":"user","content":text}]});
     if MODELS.contains(&m) || m.is_empty() {
         body["thinking"] = json!({"type":if m==MODELS[1]{"enabled"}else{"disabled"}})
     }
@@ -114,33 +122,68 @@ fn net(e: reqwest::Error) -> String {
     }
     .into()
 }
-async fn translate(cfg: &Value, text: &str) -> Answer {
+fn translation_request(c: &Client, cfg: &Value, text: &str) -> Result<reqwest::Request, String> {
     let b = body(cfg, text)?;
-    let key = string(cfg, "/api_key").trim();
-    if key.is_empty() {
-        return Err("请在设置中填写 DeepSeek API Key".into());
-    }
-    send_translation(
-        &client(None)?,
-        "https://api.deepseek.com/chat/completions",
-        key,
-        &b,
-    )
-    .await
-}
-async fn send_translation(c: &Client, url: &str, key: &str, b: &Value) -> Answer {
-    let res = c
-        .post(url)
+    let provider = Provider::selected(cfg);
+    provider.check_key(cfg)?;
+    let request = match provider {
+        Provider::DeepSeek => c
+            .post("https://api.deepseek.com/chat/completions")
+            .bearer_auth(string(cfg, "/api_key").trim()),
+        Provider::OpenAI => {
+            let key = secret(string(cfg, "/openai/key_dpapi"), false)
+                .map_err(|_| "OpenAI 密钥无法解密，请在设置中重新填写")?;
+            if key.trim().is_empty() {
+                return Err("请在设置中填写 OpenAI API Key".into());
+            }
+            c.post("https://api.openai.com/v1/chat/completions")
+                .bearer_auth(key.trim())
+        }
+    };
+    request
         .timeout(Duration::from_secs(60))
-        .bearer_auth(key)
-        .json(b)
-        .send()
-        .await
-        .map_err(net)?;
-    if !res.status().is_success() {
-        return Err(http_err(res.status().as_u16()));
+        .json(&b)
+        .build()
+        .map_err(|_| "无法创建翻译请求，请检查 API Key".into())
+}
+async fn translate(cfg: &Value, text: &str) -> Answer {
+    let c = client(None)?;
+    let request = translation_request(&c, cfg, text)?;
+    #[cfg(test)]
+    let (c, request) = tests::local_translation(request);
+    send_translation(&c, request).await
+}
+fn translation_error(status: u16, data: &Value) -> String {
+    match string(data, "/error/code") {
+        "model_not_found" | "model_not_available" => "模型不存在或无权使用，请检查翻译模型",
+        "invalid_api_key" => "API Key 无效，请检查密钥",
+        "credit_balance_exhausted" | "insufficient_quota" => "账号额度不足，请检查余额或用量上限",
+        "organization_spend_limit_exceeded"
+        | "project_spend_limit_exceeded"
+        | "api_key_spend_limit_exceeded"
+        | "organization_usage_limit_exceeded" => "已达到 API 用量上限，请检查额度设置",
+        _ if string(data, "/error/type") == "insufficient_quota" => {
+            "账号额度不足，请检查余额或用量上限"
+        }
+        _ if status == 403 => "访问被拒绝，请检查账号和模型权限",
+        _ => return http_err(status),
     }
-    let v: Value = res.json().await.map_err(|_| "翻译响应格式错误")?;
+    .into()
+}
+async fn send_translation(c: &Client, request: reqwest::Request) -> Answer {
+    let res = c.execute(request).await.map_err(net)?;
+    if !res.status().is_success() {
+        let status = res.status().as_u16();
+        let data = res.json::<Value>().await.unwrap_or_default();
+        return Err(translation_error(status, &data));
+    }
+    let bytes = res.bytes().await.map_err(net)?;
+    let v: Value = serde_json::from_slice(&bytes).map_err(|_| "翻译响应格式错误")?;
+    match string(&v, "/choices/0/finish_reason") {
+        "length" => return Err("译文不完整，请缩短文本后重试".into()),
+        "content_filter" => return Err("翻译请求被内容过滤器拦截".into()),
+        _ => {}
+    }
     let result = string(&v, "/choices/0/message/content").trim();
     if result.is_empty() {
         Err("没有返回译文，请重试".into())
@@ -507,6 +550,54 @@ mod tests {
         assert!(body(&v, " ").is_err())
     }
     #[test]
+    fn provider_isolation() {
+        let c = Client::new();
+        let mut cfg = defaults();
+        cfg["api_key"] = json!("fixture-deepseek");
+        cfg["model"] = json!("deepseek-reasoner");
+        cfg["translation_provider"] = json!("openai");
+        assert!(translation_request(&c, &cfg, "hello")
+            .unwrap_err()
+            .contains("OpenAI"));
+        cfg["openai"]["key_dpapi"] = json!("bad!");
+        assert!(translation_request(&c, &cfg, "hello")
+            .unwrap_err()
+            .contains("解密"));
+        cfg["openai"]["key_dpapi"] = json!(secret("fixture-openai", true).unwrap());
+        let request = translation_request(&c, &cfg, "hello").unwrap();
+        assert_eq!(
+            request.url().as_str(),
+            "https://api.openai.com/v1/chat/completions"
+        );
+        assert_eq!(request.headers()["authorization"], "Bearer fixture-openai");
+        let payload: Value =
+            serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+        assert_eq!(payload["model"], "gpt-6-luna");
+        assert_eq!(payload["reasoning_effort"], "none");
+        assert_eq!(payload["messages"][1]["content"], "hello");
+        assert!(string(&payload, "/messages/0/content").contains("简体中文"));
+        assert!(payload.get("thinking").is_none() && payload.get("temperature").is_none());
+        assert!(!payload.to_string().contains("fixture-"));
+        assert!(body(&cfg, &"译".repeat(5001)).is_err());
+        assert!(body(&cfg, " ").is_err());
+        cfg["openai"]["model"] = json!("custom-text");
+        let custom = body(&cfg, &"中".repeat(5000)).unwrap();
+        assert_eq!(custom["model"], "custom-text");
+        assert!(custom.get("reasoning_effort").is_none());
+        cfg["translation_provider"] = json!("deepseek");
+        let deep = translation_request(&c, &cfg, "hello").unwrap();
+        assert_eq!(
+            deep.url().as_str(),
+            "https://api.deepseek.com/chat/completions"
+        );
+        assert_eq!(deep.headers()["authorization"], "Bearer fixture-deepseek");
+        assert_eq!(body(&cfg, "hello").unwrap()["thinking"]["type"], "enabled");
+        cfg["api_key"] = json!("");
+        assert!(translation_request(&c, &cfg, "hello")
+            .unwrap_err()
+            .contains("DeepSeek"));
+    }
+    #[test]
     fn chunks() {
         let s = "The sentence. 汉字。😀".repeat(500);
         let parts = split(&s);
@@ -582,6 +673,16 @@ mod tests {
 
     use std::io::{Read, Write};
     use std::net::TcpListener;
+    // 原生窗口测试走完整异步流程，测试二进制的翻译请求仅允许发往回环地址。
+    pub(super) fn local_translation(mut request: reqwest::Request) -> (Client, reqwest::Request) {
+        let reply = match request.url().host_str() {
+            Some("api.openai.com") => r#"{"choices":[{"message":{"content":"早上好！"}}]}"#,
+            Some("api.deepseek.com") => r#"{"choices":[{"message":{"content":"Good morning!"}}]}"#,
+            _ => panic!("unexpected translation provider"),
+        };
+        *request.url_mut() = fixture(200, reply, "", 0).parse().unwrap();
+        (Client::builder().no_proxy().build().unwrap(), request)
+    }
     fn fixture(status: u16, first: &'static str, last: &'static str, delay: u64) -> String {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -610,34 +711,71 @@ mod tests {
             .read_timeout(Duration::from_millis(500))
             .build()
             .unwrap();
-        let req = body(&defaults(), "sample").unwrap();
+        let mut cfg = defaults();
+        cfg["translation_provider"] = json!("openai");
+        cfg["openai"]["key_dpapi"] = json!(secret("fixture", true).unwrap());
+        let local = |url: String| {
+            let mut req = translation_request(&c, &cfg, "sample").unwrap();
+            *req.url_mut() = url.parse().unwrap();
+            req
+        };
         let ok = r#"{"choices":[{"message":{"reasoning_content":"忽略","content":"你好"}}]}"#;
         assert_eq!(
-            send_translation(&c, &fixture(200, ok, "", 0), "fixture", &req)
+            send_translation(&c, local(fixture(200, ok, "", 0)))
                 .await
                 .unwrap(),
             "你好"
         );
         for code in [401, 402, 429, 500, 503] {
-            let error = send_translation(
-                &c,
-                &fixture(code, "private content", "", 0),
-                "fixture",
-                &req,
-            )
-            .await
-            .unwrap_err();
+            let error = send_translation(&c, local(fixture(code, "private content", "", 0)))
+                .await
+                .unwrap_err();
             assert_eq!(error, http_err(code))
         }
-        for data in ["{}", "<html>"] {
-            assert!(
-                send_translation(&c, &fixture(200, data, "", 0), "fixture", &req)
-                    .await
-                    .is_err()
-            );
+        for (status, data, expected) in [
+            (
+                429,
+                r#"{"error":{"code":"credit_balance_exhausted","message":"private"}}"#,
+                "额度不足",
+            ),
+            (429, r#"{"error":{"code":"rate_limit_exceeded"}}"#, "频繁"),
+            (
+                429,
+                r#"{"error":{"type":"insufficient_quota"}}"#,
+                "额度不足",
+            ),
+            (
+                429,
+                r#"{"error":{"code":"project_spend_limit_exceeded"}}"#,
+                "上限",
+            ),
+            (404, r#"{"error":{"code":"model_not_found"}}"#, "模型"),
+            (403, "{}", "权限"),
+            (
+                200,
+                r#"{"choices":[{"finish_reason":"length","message":{"content":"partial"}}]}"#,
+                "不完整",
+            ),
+        ] {
+            let error = send_translation(&c, local(fixture(status, data, "", 0)))
+                .await
+                .unwrap_err();
+            assert!(error.contains(expected) && !error.contains("private"));
+        }
+        for data in [
+            "{}",
+            "<html>",
+            r#"{"choices":[{"message":{"content":"  "}}]}"#,
+        ] {
+            assert!(send_translation(&c, local(fixture(200, data, "", 0)))
+                .await
+                .is_err());
         }
         let url = fixture(200, "", ok, 800);
-        assert!(send_translation(&c, &url, "fixture", &req).await.is_err());
+        assert!(send_translation(&c, local(url))
+            .await
+            .unwrap_err()
+            .contains("超时"));
     }
     struct Sink(Vec<u8>);
     impl AudioSink for Sink {

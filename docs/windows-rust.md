@@ -1,8 +1,20 @@
-# 拾语 Windows x64 2.0.5
+# 拾语 Windows x64 2.1.0
 
-2026-12-20 · [Rust 工程](../windows-rust/)
+2026-12-23 · [Rust 工程](../windows-rust/)
 
 Windows 主程序使用 Rust、Win32、Direct2D、DirectWrite 和 waveOut。安装包只带一个应用程序、卸载器、配置模板及授权文件，无需预装 Python、Qt 或 Rust。macOS、Ubuntu 与旧版兼容测试继续使用现有 Python 工程。Windows 版本由 Cargo.toml 独立管理。
+
+## 2.1.0 OpenAI 翻译
+
+1. 双击托盘图标，在“翻译与外观”中将“翻译服务”改成 OpenAI。
+2. 在“OpenAI 密钥”框填入自己的 API Key。默认模型为 [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)（`gpt-6-luna`），也可以选择或输入账号有权使用且支持 [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) 的文本模型 ID。
+3. 保存后，选中 `Good morning!` 长按鼠标中键，或在手动窗口按 Ctrl+Enter。两处都使用所选服务。无需填写另一家翻译服务的密钥。
+
+![选择 OpenAI 后的翻译设置](windows-rust/openai-light.png)
+
+旧配置默认沿用 DeepSeek。切换服务商会保留各自的密钥与模型。翻译请求只发送给选中的服务商，失败时不会转发给另一家。原文、译文和试听仍由豆包朗读。实际翻译和朗读可能产生费用。
+
+遇到模型权限提示，请核对模型 ID 和项目权限。额度不足时请查看 API 项目的额度与用量上限。请求过频时稍后重试。不要在日志或问题报告中贴出密钥。
 
 ## 2.0.5 划词朗读音色
 
@@ -32,15 +44,15 @@ Windows 主程序使用 Rust、Win32、Direct2D、DirectWrite 和 waveOut。安�
 
 ## 安装与回退
 
-产物位于 `dist/windows-rust/2.0.5/`。退出旧版托盘程序，运行 `shiyu_setup_2.0.5.exe` 并沿用原目录。安装器会复用原有卸载记录，继承快捷方式和当前用户的开机自启选项。静默安装参数为 `/S`。遇到文件占用先关闭使用该文件的程序，再重试。
+产物位于 `dist/windows-rust/2.1.0/`。退出旧版托盘程序，运行 `shiyu_setup_2.1.0.exe` 并沿用原目录。安装器会复用原有卸载记录，继承快捷方式和当前用户的开机自启选项。静默安装参数为 `/S`。遇到文件占用先关闭使用该文件的程序，再重试。
 
 - 升级前备份安装目录的 `config.json` 和 `%LOCALAPPDATA%\fanyi-app\config.json`（如有）。Program Files 下的版本优先读用户配置，缺失时读取安装目录，保存到用户目录。其他自定义路径沿用程序旁的配置。
-- 豆包密钥沿用当前 Windows 用户的 DPAPI 密文。DeepSeek 密钥仍按 1.3.0 格式存储，勿上传或分享配置。密文解不开时可重新输入，改动其他字段不会清除它。配置 JSON 损坏时保留文件并阻止覆盖，请先修复或恢复备份再重启。
+- OpenAI 和豆包密钥使用当前 Windows 用户的 DPAPI 加密。DeepSeek 密钥仍按 1.3.0 格式存储，勿上传或分享配置。密文解不开时可重新输入，改动其他字段不会清除它。配置 JSON 损坏时保留文件并阻止覆盖，请先修复或恢复备份再重启。
 - 回退时先退出 Rust 版，再用 1.3.0 安装包覆盖同一目录。缺少设置时再恢复备份。原位回退仍需在真实安装环境复核。静默卸载保留配置，交互卸载选择删除配置后需要重新填写密钥。
 
 ## 使用
 
-从托盘右键打开手动翻译或设置，双击进入设置。手动翻译支持 Ctrl+Enter 提交、Esc 收起、单独朗读原文。两项密钥独立，语音试听会使用当前未保存的设置。
+从托盘右键打开手动翻译或设置，双击进入设置。手动翻译支持 Ctrl+Enter 提交、Esc 收起、单独朗读原文。语音试听会使用当前未保存的设置。
 
 选中文字后长按中键，默认 500 毫秒。优先从 UI Automation 读取选区，标准 Edit 控件另支持按 UTF-16 选区取字。**取词从不模拟 Ctrl+C，也不写剪贴板。** 只有用户主动点击复制才写入译文。遇到密码框、无可靠选区或权限受限时停止，部分应用需要手动粘贴。此策略比计划中的模拟复制回退更保守。
 
@@ -77,7 +89,11 @@ Windows 10 x64 19045，Intel Core i7-7700。体积按十进制 MB 计算。旧�
 
 另用单独编译的测量版本绕开正式单实例锁、托盘和首次配置，独立桌面挂钩成功的单次计时为 134 ms，静置 60 秒的工作集为 17,674,240 字节。该测量不含真实托盘、翻译及播放后的资源占用。
 
-## 验证范围
+## 2.1.0 验证范围
+
+隔离桌面使用合成密钥与本地 HTTP 服务验证服务商切换、手动翻译、模拟选区回调后的浮窗翻译和朗读音色恢复。另检查目标地址、认证头、模型参数、限流与额度提示、超时和旧配置互读。没有使用个人密钥验证真实模型权限、延时或翻译质量。
+
+## 2.0.0 历史验证范围
 
 - 通过 Cargo 格式、Clippy 严格检查、锁定依赖构建、11 项 Rust 自动测试和单独执行的 Python → Rust → Python 配置互读测试。测试只用合成密钥。旧版 Python 测试在独立临时目录执行，85 通过、3 跳过。
 - 本地 HTTP 模拟覆盖翻译结果与推理字段分离、401、402、429、5xx、异常内容、慢响应，语音首段先于结束帧、取消、损坏数据、缺少结束帧及空音频。未接入真实付费服务和物理音频输出。
@@ -97,8 +113,8 @@ cargo test --locked --manifest-path windows-rust/Cargo.toml
 python -m scripts.test_windows_config
 .\scripts\build_installer.ps1
 python scripts/checksum.py --windows --check
-.\scripts\test_windows_installer.ps1 -BuildDir dist\windows-rust\2.0.5
-python scripts/benchmark_windows_smoke.py dist\windows-rust\2.0.5\shiyu.exe
+.\scripts\test_windows_installer.ps1 -BuildDir dist\windows-rust\2.1.0
+python scripts/benchmark_windows_smoke.py dist\windows-rust\2.1.0\shiyu.exe
 ```
 
 自检参数 `--smoke-test` 使用内存配置，不注册鼠标钩子，不写自启，不发起外部服务请求。隔离测试脚本要求 makensis 在 PATH 中，可通过 `-LegacyExe` 指定已校验旧安装包中提取的程序文件来验证回滚。

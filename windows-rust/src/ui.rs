@@ -1,6 +1,9 @@
 use super::*;
 use serde_json::{json, Value};
 use std::mem::{size_of, zeroed};
+pub const PROVIDER_ID: i32 = 209;
+pub const OPENAI_KEY_ID: i32 = 240;
+pub const OPENAI_MODEL_ID: i32 = 241;
 pub unsafe fn text(hwnd: HWND) -> String {
     let mut s = vec![0u16; GetWindowTextLengthW(hwnd) as usize + 1];
     let len = GetWindowTextW(hwnd, s.as_mut_ptr(), s.len() as i32);
@@ -144,6 +147,8 @@ pub unsafe fn create(kind: usize) -> HWND {
     if kind == 3 {
         button(h, 200, "翻译与外观");
         button(h, 201, "豆包朗读");
+        static_text(h, 309, "翻译服务");
+        combo(h, PROVIDER_ID, &["DeepSeek", "OpenAI"], false);
         for (i, t) in [
             "DeepSeek 密钥",
             "翻译模型",
@@ -162,6 +167,9 @@ pub unsafe fn create(kind: usize) -> HWND {
         }
         edit(h, 210, true);
         combo(h, 211, &["Flash · 普通翻译", "Flash · 思考模式"], false);
+        // 两组控件各自保留未保存的输入，切换服务时只改变可见性。
+        edit(h, OPENAI_KEY_ID, true);
+        combo(h, OPENAI_MODEL_ID, &[OPENAI_DEFAULT, "gpt-6.2-sol"], true);
         combo(h, 212, &LANGS, true);
         combo(h, 213, &["200 ms", "300 ms", "500 ms"], false);
         for id in 214..=217 {
@@ -233,9 +241,34 @@ pub unsafe fn create(kind: usize) -> HWND {
     h
 }
 pub unsafe fn tab(h: HWND, speech: bool) {
-    for id in (210..=218).chain(310..=318).chain([227]) {
+    let openai = idx(h, PROVIDER_ID) == 1;
+    for id in (212..=218).chain(309..=318).chain([PROVIDER_ID, 227]) {
         show(h, id, !speech)
     }
+    for id in [210, 211] {
+        show(h, id, !speech && !openai);
+    }
+    for id in [OPENAI_KEY_ID, OPENAI_MODEL_ID] {
+        show(h, id, !speech && openai);
+    }
+    set(
+        h,
+        310,
+        if openai {
+            "OpenAI 密钥"
+        } else {
+            "DeepSeek 密钥"
+        },
+    );
+    set(
+        h,
+        311,
+        if openai {
+            "模型（可自填）"
+        } else {
+            "翻译模型"
+        },
+    );
     for id in (220..=226).chain(320..=323) {
         show(h, id, speech)
     }
@@ -255,7 +288,16 @@ unsafe fn idx(h: HWND, id: i32) -> usize {
     SendDlgItemMessageW(h, id, CB_GETCURSEL, 0, 0).max(0) as _
 }
 pub unsafe fn load(h: HWND, v: &Value) {
+    select(
+        h,
+        PROVIDER_ID,
+        usize::from(Provider::selected(v) == Provider::OpenAI),
+    );
     tab(h, false);
+    let openai_key = secret(string(v, "/openai/key_dpapi"), false);
+    set(h, OPENAI_KEY_ID, openai_key.as_deref().unwrap_or_default());
+    SendDlgItemMessageW(h, OPENAI_KEY_ID, EM_SETMODIFY, 0, 0);
+    set(h, OPENAI_MODEL_ID, Provider::OpenAI.model(v));
     set(h, 210, string(v, "/api_key"));
     let m = string(v, "/model");
     let c = GetDlgItem(h, 211);
@@ -285,7 +327,9 @@ pub unsafe fn load(h: HWND, v: &Value) {
     set(
         h,
         232,
-        if k.is_err() {
+        if openai_key.is_err() {
+            "OpenAI 密钥无法解密，请重新填写"
+        } else if k.is_err() {
             "豆包密钥无法解密，请重新填写"
         } else {
             ""
@@ -326,6 +370,20 @@ pub unsafe fn draft(h: HWND, old: &Value, preview: bool) -> Result<Value, String
     v["speech"]["rate"] = json!(RATES[idx(h, 223)]);
     if preview {
         return Ok(v);
+    }
+    let openai = idx(h, PROVIDER_ID) == 1;
+    v["translation_provider"] = json!(if openai { "openai" } else { "deepseek" });
+    if SendDlgItemMessageW(h, OPENAI_KEY_ID, EM_GETMODIFY, 0, 0) != 0 {
+        v["openai"]["key_dpapi"] = json!(secret(&value(h, OPENAI_KEY_ID), true)?);
+    }
+    let model = value(h, OPENAI_MODEL_ID);
+    if openai && model.is_empty() {
+        tab(h, false);
+        SetFocus(GetDlgItem(h, OPENAI_MODEL_ID));
+        return Err("请选择或填写 OpenAI 翻译模型".into());
+    }
+    if !model.is_empty() {
+        v["openai"]["model"] = json!(model);
     }
     v["api_key"] = json!(value(h, 210));
     v["target_language"] = json!(value(h, 212));
@@ -424,7 +482,7 @@ pub unsafe fn layout(h: HWND, font: i32) {
             }
             SetWindowLongPtrW(c, GWLP_USERDATA, fs as _);
         }
-        if matches!(id, 211 | 213 | 218 | 221 | 222 | 223) {
+        if matches!(id, PROVIDER_ID | 211 | 213 | 218 | 221 | 222 | 223) {
             SendMessageW(c, CB_SETITEMHEIGHT, usize::MAX, px(21) as _);
             SendMessageW(c, CB_SETITEMHEIGHT, 0, px(25) as _);
         }
@@ -464,23 +522,35 @@ pub unsafe fn layout(h: HWND, font: i32) {
         3 => {
             place(200, 20, 60, 150, 35);
             place(201, 179, 60, 150, 35);
-            let step = ((y - 265) / 9).clamp(25, 40);
-            for i in 0..9 {
-                let top = if y >= 503 {
-                    121 + i * step
+            let hint = y >= 565;
+            // 高缩放下工作区较矮，把后六项两两并排，给底部错误提示留出空间。
+            let compact = y < 500;
+            let rows = if compact { 7 } else { 10 };
+            let step = ((y - if hint { 265 } else { 214 }) / rows).clamp(27, 40);
+            for i in 0..10 {
+                let (row, left, label, width) = if compact && i >= 4 {
+                    let half = (x - 86) / 2;
+                    (4 + (i - 4) / 2, 34 + i % 2 * (half + 16), 112, half - 112)
                 } else {
-                    112 + i * ((y - 204) / 9)
+                    (i, 34, 139, x - 210)
                 };
-                place(310 + i, 34, top + 3, 137, 23);
+                let top = 118 + row * step;
+                place(309 + i, left, top + 3, label - 2, 23);
                 place(
-                    210 + i,
-                    173,
+                    PROVIDER_ID + i,
+                    left + label,
                     top,
-                    x - 210,
-                    if matches!(i, 1 | 2 | 3 | 8) { 230 } else { 26 },
+                    width,
+                    if matches!(i, 0 | 2 | 3 | 4 | 9) {
+                        230
+                    } else {
+                        26
+                    },
                 );
             }
-            if y >= 503 {
+            place(OPENAI_KEY_ID, 173, 118 + step, x - 210, 26);
+            place(OPENAI_MODEL_ID, 173, 118 + 2 * step, x - 210, 230);
+            if hint {
                 place(227, 34, y - 145, x - 68, 48)
             } else {
                 place(227, 0, 0, 1, 1)

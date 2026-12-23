@@ -339,7 +339,10 @@ impl App {
         }
         ShowWindow(h, SW_RESTORE);
         SetForegroundWindow(h);
-        SetFocus(GetDlgItem(h, if h == self.manual { 101 } else { 210 }));
+        SetFocus(GetDlgItem(
+            h,
+            if h == self.manual { 101 } else { PROVIDER_ID },
+        ));
     }
     unsafe fn cancel(&mut self) {
         self.request += 1;
@@ -424,8 +427,9 @@ impl App {
             self.error(h, "请输入要翻译的文本");
             return;
         }
-        if string(&self.cfg, "/api_key").trim().is_empty() {
-            self.error(h, "请在设置中填写 DeepSeek API Key");
+        let provider = Provider::selected(&self.cfg);
+        if let Err(e) = provider.check_key(&self.cfg) {
+            self.error(h, e);
             return;
         }
         if t.trim().chars().count() > 5000 {
@@ -436,7 +440,7 @@ impl App {
         self.request += 1;
         let n = self.request;
         let tx = self.tx.clone();
-        self.model = service::model(string(&self.cfg, "/model")).to_owned();
+        self.model = provider.model(&self.cfg).to_owned();
         if h == self.popup {
             self.source = t.clone();
             let mut excerpt = t.chars().take(90).collect::<String>();
@@ -565,6 +569,15 @@ impl App {
         let id = (wp & 0xffff) as i32;
         let notice = (wp >> 16) as u32;
         if notice != 0 {
+            if h == self.settings
+                && id == PROVIDER_ID
+                && matches!(notice, CBN_SELCHANGE | CBN_CLOSEUP)
+            {
+                if self.load_error.is_none() {
+                    set(h, 232, "");
+                }
+                tab(h, false);
+            }
             if id == 101 && h == self.manual {
                 if notice == EN_CHANGE {
                     if self.voice == (h, 104) {
@@ -683,8 +696,8 @@ impl App {
                 self.triggered = Some(Instant::now());
                 self.target = target as usize;
                 self.point = origin;
-                if string(&self.cfg, "/api_key").is_empty() {
-                    self.error(self.popup, "请在设置中填写 DeepSeek API Key");
+                if let Err(e) = Provider::selected(&self.cfg).check_key(&self.cfg) {
+                    self.error(self.popup, e);
                     return;
                 }
                 self.hide(self.popup);
@@ -793,13 +806,13 @@ unsafe fn run() {
         button_menu(a.manual);
         a.open(a.manual)
     }
-    if string(&a.cfg, "/api_key").is_empty() {
+    if Provider::selected(&a.cfg).check_key(&a.cfg).is_err() {
         a.open(a.settings);
         if a.load_error.is_none() {
             set(
                 a.settings,
                 232,
-                "请填写 DeepSeek API Key，朗读密钥可单独设置。",
+                "请选择翻译服务并填写对应的 API Key，朗读可单独设置。",
             )
         }
     }
@@ -874,9 +887,19 @@ unsafe fn run() {
             let root = GetAncestor(msg.hwnd, GA_ROOT);
             if wp == VK_ESCAPE as usize {
                 if root == a.settings
-                    && [211, 212, 213, 218, 221, 222, 223]
-                        .iter()
-                        .any(|id| SendDlgItemMessageW(root, *id, CB_GETDROPPEDSTATE, 0, 0) != 0)
+                    && [
+                        PROVIDER_ID,
+                        211,
+                        OPENAI_MODEL_ID,
+                        212,
+                        213,
+                        218,
+                        221,
+                        222,
+                        223,
+                    ]
+                    .iter()
+                    .any(|id| SendDlgItemMessageW(root, *id, CB_GETDROPPEDSTATE, 0, 0) != 0)
                 {
                     DispatchMessageW(&msg);
                     continue;

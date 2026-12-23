@@ -2,6 +2,12 @@
 
 本文件记录项目的所有重要变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [2.1.0] - 2026-12-23（仅 Windows x64）
+
+- “翻译与外观”新增 OpenAI 选项。划词和手动翻译共用所选服务，OpenAI 默认使用 GPT-6 Luna，支持自填模型 ID。
+- 两家翻译服务分别保存密钥与模型。Windows 加密保存 OpenAI 密钥，升级沿用原 DeepSeek 配置，豆包朗读保持不变。
+- 翻译失败时提示密钥、模型权限、额度、限流或超时问题，不自动转发到另一家。
+
 ## [2.0.5] - 2026-12-20（仅 Windows x64）
 
 - 使用 Rust 和 Win32 重写 Windows 版，沿用旧版安装路径和用户配置。macOS 和 Ubuntu 继续使用 1.3.0。

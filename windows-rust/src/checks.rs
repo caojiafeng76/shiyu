@@ -145,6 +145,115 @@ unsafe fn snapshot(h: HWND, name: &str) {
     DeleteObject(bmp);
     DeleteDC(dc);
 }
+unsafe fn provider_settings(a: &mut App) {
+    let s = a.settings;
+    let select = |app: &mut App, index| {
+        SendDlgItemMessageW(s, PROVIDER_ID, CB_SETCURSEL, index, 0);
+        app.action(s, PROVIDER_ID as usize | ((CBN_SELCHANGE as usize) << 16));
+    };
+    let visible = |id| GetWindowLongW(GetDlgItem(s, id), GWL_STYLE) as u32 & WS_VISIBLE != 0;
+    assert_eq!(value(s, PROVIDER_ID), "DeepSeek");
+    set(s, 210, "deepseek-test");
+    select(a, 1);
+    assert!(visible(OPENAI_KEY_ID) && !visible(210));
+    assert_eq!(value(s, OPENAI_KEY_ID), "");
+    assert_eq!(value(s, OPENAI_MODEL_ID), OPENAI_DEFAULT);
+    assert_ne!(
+        GetWindowLongW(GetDlgItem(s, OPENAI_KEY_ID), GWL_STYLE) & ES_PASSWORD,
+        0
+    );
+    set(s, OPENAI_KEY_ID, "openai-test");
+    SendDlgItemMessageW(s, OPENAI_KEY_ID, EM_SETMODIFY, 1, 0);
+    set(s, OPENAI_MODEL_ID, "custom-text");
+    select(a, 0);
+    assert_eq!(value(s, 210), "deepseek-test");
+    assert!(visible(211) && !visible(OPENAI_MODEL_ID));
+    select(a, 1);
+    assert_eq!(value(s, OPENAI_KEY_ID), "openai-test");
+    assert_eq!(value(s, OPENAI_MODEL_ID), "custom-text");
+    let saved = draft(s, &a.cfg, false).unwrap();
+    assert_eq!(saved["api_key"], "deepseek-test");
+    assert_eq!(saved["openai"]["model"], "custom-text");
+    assert!(!saved.to_string().contains("openai-test"));
+    assert!(Provider::selected(&saved) == Provider::OpenAI);
+    set(s, OPENAI_MODEL_ID, "");
+    assert!(draft(s, &saved, false).is_err());
+    load(s, &saved);
+    assert_eq!(value(s, OPENAI_KEY_ID), "openai-test");
+    assert_eq!(value(s, OPENAI_MODEL_ID), "custom-text");
+    assert_eq!(draft(s, &saved, false).unwrap()["openai"], saved["openai"]);
+    set(s, OPENAI_KEY_ID, "");
+    SendDlgItemMessageW(s, OPENAI_KEY_ID, EM_SETMODIFY, 1, 0);
+    let mut damaged = draft(s, &saved, false).unwrap();
+    assert_eq!(damaged["openai"]["key_dpapi"], "");
+    damaged["openai"]["key_dpapi"] = serde_json::json!("damaged!");
+    load(s, &damaged);
+    assert!(value(s, 232).contains("OpenAI"));
+    select(a, 0);
+    assert_eq!(
+        draft(s, &damaged, false).unwrap()["openai"],
+        damaged["openai"]
+    );
+    load(s, &a.cfg);
+    assert_eq!(value(s, PROVIDER_ID), "DeepSeek");
+    assert_eq!(value(s, 210), "");
+    select(a, 1);
+    for dark in [false, true] {
+        paint::DARK.set(dark);
+        snapshot(s, &format!("openai-{dark}"));
+    }
+    resize(s, 510, 420);
+    layout(s, 14);
+    set(
+        s,
+        232,
+        "请选择翻译服务并填写对应的 API Key，朗读可单独设置。",
+    );
+    snapshot(s, "openai-compact");
+    let mut last = zeroed();
+    let mut message = zeroed();
+    GetWindowRect(GetDlgItem(s, 218), &mut last);
+    GetWindowRect(GetDlgItem(s, 232), &mut message);
+    assert!(last.bottom <= message.top);
+    resize(s, 510, 610);
+    layout(s, 14);
+    load(s, &a.cfg);
+}
+
+unsafe fn translation_windows(a: &mut App, rx: &mpsc::Receiver<Event>) {
+    let original = a.cfg.clone();
+    let s = a.settings;
+    load(s, &a.cfg);
+    SendDlgItemMessageW(s, PROVIDER_ID, CB_SETCURSEL, 1, 0);
+    a.action(s, PROVIDER_ID as usize | ((CBN_SELCHANGE as usize) << 16));
+    set(s, OPENAI_KEY_ID, "fixture-openai");
+    SendDlgItemMessageW(s, OPENAI_KEY_ID, EM_SETMODIFY, 1, 0);
+    a.cfg = draft(s, &a.cfg, false).unwrap();
+    assert!(string(&a.cfg, "/api_key").is_empty());
+
+    for window in [a.manual, a.popup] {
+        if window == a.manual {
+            set(window, 101, "Good morning!");
+            a.action(window, 105);
+        } else {
+            a.capture = true;
+            a.target = GetForegroundWindow() as usize;
+            a.event(Event::Captured(a.request, Ok("Good morning!".into())));
+        }
+        a.event(rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap());
+        assert_eq!(value(window, 106), "早上好！");
+        assert_eq!(value(window, 109), OPENAI_DEFAULT);
+    }
+    a.cfg["translation_provider"] = serde_json::json!("deepseek");
+    a.cfg["api_key"] = serde_json::json!("fixture-deepseek");
+    a.translate(a.popup, "早上好！".into());
+    a.event(rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap());
+    assert_eq!(value(a.popup, 106), "Good morning!");
+    assert_eq!(value(a.popup, 109), "deepseek-flash");
+    a.cfg = original;
+    a.hide(a.popup);
+    a.action(a.manual, 103);
+}
 #[test]
 fn native_windows() {
     unsafe {
@@ -166,7 +275,7 @@ fn native_windows() {
             null_mut()
         };
         register();
-        let (tx, _) = mpsc::channel();
+        let (tx, rx) = mpsc::channel();
         let mut a = App::new(tx, true);
         let h = a.manual;
         let s = a.settings;
@@ -183,6 +292,7 @@ fn native_windows() {
         );
         assert_eq!(value(s, 211), "Flash · 普通翻译");
         assert_eq!(value(s, 221), "甜美桃子");
+        provider_settings(&mut a);
         for (id, min, max) in [(214, 240, 900), (215, 10, 28), (217, 0, 60)] {
             for n in [min - 1, min, max, max + 1] {
                 set(s, id, &n.to_string());
@@ -290,8 +400,10 @@ fn native_windows() {
         assert!(!a.enabled);
         a.action(h, 10);
         if isolated {
+            translation_windows(&mut a, &rx);
             // No key is present. Check both popup buttons before processing callbacks.
             assert!(string(&a.cfg, "/speech/key_dpapi").is_empty());
+            a.model = OPENAI_DEFAULT.into();
             for (source, result, first, second) in [
                 ("Don’t worry.", "不用担心。", "Dacey", "甜美桃子"),
                 ("保重。", "Take care.", "甜美桃子", "Dacey"),
